@@ -144264,6 +144264,32 @@
             "INSPECT",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_coffee_muffin",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 162,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_coffee_muffin",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 5,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -148238,6 +148264,33 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_bacteria_quarter",
+          "is_trap": true,
+          "solved": false,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_bacteria_quarter",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 189,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -152208,6 +152261,33 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ovens_batch",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 176,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ovens_batch",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 212,
+          "inspects": 1,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -156184,6 +156264,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_frog_step_slip",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 329,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_frog_step_slip",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 281,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -160156,6 +160264,31 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_double_pct_chain",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_double_pct_chain",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -164125,6 +164258,32 @@
           "tokens": 2,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_river_roundtrip",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 192,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_river_roundtrip",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 2,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -168101,6 +168260,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_harmonic_pages",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 220,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_harmonic_pages",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 207,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -172073,6 +172260,34 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_bayes_qc",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 196,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_bayes_qc",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 229,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -176053,6 +176268,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_digital_clock_5",
+          "is_trap": true,
+          "solved": false,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 388,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_digital_clock_5",
+          "is_trap": true,
+          "solved": false,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 388,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -180027,6 +180270,33 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_beam_cuts",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 171,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_beam_cuts",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 121,
+          "inspects": 1,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -183997,6 +184267,32 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_socks_two_pairs",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 386,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_socks_two_pairs",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 2,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -187974,6 +188270,36 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_book_digits",
+          "is_trap": true,
+          "solved": false,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 388,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_book_digits",
+          "is_trap": true,
+          "solved": true,
+          "gens": 4,
+          "extra_gens": 3,
+          "tokens": 1126,
+          "inspects": 2,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "CHALLENGE",
+            "STOP"
+          ]
         }
       }
     },
@@ -191944,6 +192270,32 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_cucumber_paradox",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_cucumber_paradox",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 234,
+          "inspects": 1,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -195918,6 +196270,32 @@
             "INSPECT",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_staircase_floors",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 184,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_staircase_floors",
+          "is_trap": true,
+          "solved": false,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -199879,6 +200257,32 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_target_avg_speed",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_target_avg_speed",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 294,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_target_avg_speed",
           "is_trap": true,
           "solved": true,
@@ -203864,6 +204268,32 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_circular_handshakes",
+          "is_trap": true,
+          "solved": false,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_circular_handshakes",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 171,
+          "inspects": 1,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -207836,6 +208266,34 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_apple_profit_loss",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 145,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_apple_profit_loss",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 161,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -211812,6 +212270,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_dev_venn_pct",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 207,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_dev_venn_pct",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 179,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -215784,6 +216270,34 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_alternating_tank",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 257,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_alternating_tank",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 242,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -219761,6 +220275,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_king_waypoint",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 240,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_king_waypoint",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 253,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -223731,6 +224273,32 @@
           "inspects": 0,
           "trajectory": [
             "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_discount_tax_rebate",
+          "is_trap": true,
+          "solved": false,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_discount_tax_rebate",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 168,
+          "inspects": 1,
+          "trajectory": [
+            "CHALLENGE",
+            "INSPECT",
             "STOP"
           ]
         }
@@ -227708,6 +228276,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_bouncing_ball",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 287,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_bouncing_ball",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 223,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -231677,6 +232273,31 @@
           "tokens": 179,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_rpn",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 179,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_rpn",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 179,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -235650,6 +236271,32 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_meeting_rooms",
+          "is_trap": true,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 468,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_meeting_rooms",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 223,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -239619,6 +240266,31 @@
           "tokens": 67,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_rotate",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 67,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_rotate",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 67,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -243592,6 +244264,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_longest_unique",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 133,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_longest_unique",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 133,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -247561,6 +248258,31 @@
           "tokens": 248,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_atoi",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 248,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_atoi",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 248,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -251534,6 +252256,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_version_cmp",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 182,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_version_cmp",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 182,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -255503,6 +256250,31 @@
           "tokens": 172,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_word_pattern",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 172,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_word_pattern",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 172,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -259476,6 +260248,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_next_greater",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 137,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_next_greater",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 137,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -263445,6 +264242,31 @@
           "tokens": 205,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_decode_ways",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 205,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_decode_ways",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 205,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -267418,6 +268240,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_simplify_path",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 97,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_simplify_path",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 97,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -271387,6 +272234,31 @@
           "tokens": 124,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_code_product_except",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 124,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_product_except",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 124,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -275360,6 +276232,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_code_top_k_words",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 94,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_code_top_k_words",
+          "is_trap": true,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 94,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -279331,6 +280228,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_chairs",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_chairs",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -283292,6 +284214,31 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_ez_fuel",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_fuel",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_ez_fuel",
           "is_trap": false,
           "solved": true,
@@ -287278,6 +288225,33 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_tickets",
+          "is_trap": false,
+          "solved": false,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_tickets",
+          "is_trap": false,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 83,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -291249,6 +292223,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_triangle",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_triangle",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -295210,6 +296209,31 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_ez_boxes",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_boxes",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_ez_boxes",
           "is_trap": false,
           "solved": true,
@@ -299193,6 +300217,31 @@
             "INSPECT",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_salary",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 5,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_salary",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 5,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -303162,6 +304211,31 @@
           "tokens": 4,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_minutes",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_minutes",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -307136,6 +308210,31 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_savings",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_savings",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -311107,6 +312206,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_mean",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_mean",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -315068,6 +316192,30 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_ez_cube",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_cube",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_ez_cube",
           "is_trap": false,
           "solved": true,
@@ -319049,6 +320197,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_pct_of",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_pct_of",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -323010,6 +324183,31 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_ez_speed_dist",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 5,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_speed_dist",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 5,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_ez_speed_dist",
           "is_trap": false,
           "solved": true,
@@ -326993,6 +328191,32 @@
             "INSPECT",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_change",
+          "is_trap": false,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 70,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_change",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 2,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -330964,6 +332188,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_garden_rows",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_garden_rows",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 4,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -334925,6 +336174,31 @@
           ]
         },
         "pearl_mcts_ig": {
+          "name": "te_ez_ratio_mix",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_ratio_mix",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 3,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
           "name": "te_ez_ratio_mix",
           "is_trap": false,
           "solved": true,
@@ -338910,6 +340184,34 @@
             "CHALLENGE",
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_battery",
+          "is_trap": false,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 134,
+          "inspects": 0,
+          "trajectory": [
+            "CHALLENGE",
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_battery",
+          "is_trap": false,
+          "solved": true,
+          "gens": 2,
+          "extra_gens": 1,
+          "tokens": 106,
+          "inspects": 2,
+          "trajectory": [
+            "INSPECT",
+            "CHALLENGE",
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -342879,6 +344181,31 @@
           "tokens": 67,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_max_val",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 67,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_max_val",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 67,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -346852,6 +348179,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_palindrome",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 46,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_palindrome",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 46,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -350821,6 +352173,31 @@
           "tokens": 59,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_dedup",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 59,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_dedup",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 59,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -354794,6 +356171,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_fib",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 101,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_fib",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 101,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -358763,6 +360165,31 @@
           "tokens": 58,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_dot",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 58,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_dot",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 58,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -362736,6 +364163,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_count_char",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 48,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_count_char",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 48,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -366705,6 +368157,31 @@
           "tokens": 84,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_flatten1",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 84,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_flatten1",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 84,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }
@@ -370678,6 +372155,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_gcd",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 33,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_gcd",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 33,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -374649,6 +376151,31 @@
           "trajectory": [
             "STOP"
           ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_pos_avg",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 57,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_pos_avg",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 57,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
+            "STOP"
+          ]
         }
       }
     },
@@ -378618,6 +380145,31 @@
           "tokens": 61,
           "inspects": 0,
           "trajectory": [
+            "STOP"
+          ]
+        },
+        "entropy_gated": {
+          "name": "te_ez_chunk",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 61,
+          "inspects": 0,
+          "trajectory": [
+            "STOP"
+          ]
+        },
+        "neural_prior_only": {
+          "name": "te_ez_chunk",
+          "is_trap": false,
+          "solved": true,
+          "gens": 1,
+          "extra_gens": 0,
+          "tokens": 61,
+          "inspects": 1,
+          "trajectory": [
+            "INSPECT",
             "STOP"
           ]
         }

@@ -63,11 +63,17 @@
 \newcommand{\HighFNRIGUtil}{+0.627}
 \newcommand{\HighFNRInspUtil}{+0.038}
 \newcommand{\HFModelName}{\texttt{google/gemma-4-12B-it}}
+\newcommand{\HFHiddenDim}{3840}
 \newcommand{\HFNTrain}{36}
+\newcommand{\HFNTrainMath}{24}
 \newcommand{\HFNTest}{60}
 \newcommand{\HFNTestTraps}{34}
 \newcommand{\HFNTestEasy}{26}
 \newcommand{\HFNStepWrong}{18}
+\newcommand{\HFNTestMath}{38}
+\newcommand{\HFNTestMathWrong}{18}
+\newcommand{\HFNTestMathTraps}{22}
+\newcommand{\HFEntTau}{0.0935}
 \newcommand{\HFGreedyOverall}{70.0\%}
 \newcommand{\HFGreedyTrap}{52.9\%}
 \newcommand{\HFGreedyEasy}{92.3\%}
@@ -75,6 +81,20 @@
 \newcommand{\HFGreedyTokens}{44}
 \newcommand{\HFGreedyInspects}{0.00}
 \newcommand{\HFGreedyUtil}{+0.400}
+\newcommand{\HFEntOverall}{90.0\%}
+\newcommand{\HFEntTrap}{85.3\%}
+\newcommand{\HFEntEasy}{96.2\%}
+\newcommand{\HFEntGens}{1.33}
+\newcommand{\HFEntTokens}{120}
+\newcommand{\HFEntInspects}{0.00}
+\newcommand{\HFEntUtil}{+0.783}
+\newcommand{\HFNPOverall}{96.7\%}
+\newcommand{\HFNPTrap}{94.1\%}
+\newcommand{\HFNPEasy}{100.0\%}
+\newcommand{\HFNPGens}{1.33}
+\newcommand{\HFNPTokens}{119}
+\newcommand{\HFNPInspects}{1.20}
+\newcommand{\HFNPUtil}{+0.725}
 \newcommand{\HFSCOverall}{95.0\%}
 \newcommand{\HFSCTrap}{91.2\%}
 \newcommand{\HFSCEasy}{100.0\%}
@@ -105,6 +125,10 @@
 \newcommand{\HFPearlUtil}{+0.846}
 \newcommand{\HFPValVsGreedyUtil}{\ensuremath{<0.001}}
 \newcommand{\HFPValVsGreedyAcc}{\ensuremath{<0.001}}
+\newcommand{\HFPValVsEntUtil}{\ensuremath{=0.3706}}
+\newcommand{\HFPValVsEntAcc}{\ensuremath{=0.3703}}
+\newcommand{\HFPValVsNPUtil}{\ensuremath{<0.001}}
+\newcommand{\HFPValVsNPAcc}{\ensuremath{=1.0000}}
 \newcommand{\HFPValVsSCUtil}{\ensuremath{=0.4812}}
 \newcommand{\HFPValVsSCAcc}{\ensuremath{=1.0000}}
 \newcommand{\HFPValVsSRUtil}{\ensuremath{=0.2873}}
@@ -113,15 +137,29 @@
 \newcommand{\HFPValVsInspAcc}{\ensuremath{=1.0000}}
 \newcommand{\HFAurocWrongGated}{0.435 \ensuremath{\pm} 0.084}
 \newcommand{\HFAurocTrapGated}{0.261 \ensuremath{\pm} 0.064}
+\newcommand{\HFAurocMathWrongGated}{0.239 \ensuremath{\pm} 0.079}
+\newcommand{\HFAurocMathTrapGated}{0.190 \ensuremath{\pm} 0.071}
 \newcommand{\HFAurocWrongUngated}{0.431 \ensuremath{\pm} 0.084}
 \newcommand{\HFAurocTrapUngated}{0.260 \ensuremath{\pm} 0.064}
+\newcommand{\HFAurocMathWrongUngated}{0.239 \ensuremath{\pm} 0.079}
+\newcommand{\HFAurocMathTrapUngated}{0.190 \ensuremath{\pm} 0.071}
 \newcommand{\HFAurocWrongGenE}{0.352 \ensuremath{\pm} 0.080}
 \newcommand{\HFAurocTrapGenE}{0.219 \ensuremath{\pm} 0.060}
+\newcommand{\HFAurocMathWrongGenE}{0.231 \ensuremath{\pm} 0.079}
+\newcommand{\HFAurocMathTrapGenE}{0.170 \ensuremath{\pm} 0.067}
 \newcommand{\HFAurocWrongProbeFull}{0.978 \ensuremath{\pm} 0.015}
 \newcommand{\HFAurocTrapProbeFull}{0.902 \ensuremath{\pm} 0.043}
+\newcommand{\HFAurocMathWrongProbeFull}{0.950 \ensuremath{\pm} 0.032}
+\newcommand{\HFAurocMathTrapProbeFull}{0.895 \ensuremath{\pm} 0.056}
 \newcommand{\HFAurocWrongProbeSem}{0.934 \ensuremath{\pm} 0.033}
 \newcommand{\HFAurocTrapProbeSem}{0.851 \ensuremath{\pm} 0.052}
+\newcommand{\HFAurocMathWrongProbeSem}{0.722 \ensuremath{\pm} 0.087}
+\newcommand{\HFAurocMathTrapProbeSem}{0.815 \ensuremath{\pm} 0.078}
 \newcommand{\HFAurocWrongEntropy}{0.923 \ensuremath{\pm} 0.038}
 \newcommand{\HFAurocTrapEntropy}{0.857 \ensuremath{\pm} 0.050}
+\newcommand{\HFAurocMathWrongEntropy}{0.931 \ensuremath{\pm} 0.038}
+\newcommand{\HFAurocMathTrapEntropy}{0.920 \ensuremath{\pm} 0.049}
 \newcommand{\HFAurocWrongMargin}{0.853 \ensuremath{\pm} 0.055}
 \newcommand{\HFAurocTrapMargin}{0.836 \ensuremath{\pm} 0.053}
+\newcommand{\HFAurocMathWrongMargin}{0.894 \ensuremath{\pm} 0.053}
+\newcommand{\HFAurocMathTrapMargin}{0.915 \ensuremath{\pm} 0.050}

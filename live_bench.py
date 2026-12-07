@@ -809,6 +809,20 @@ def _select_sc_candidate(task: VerifiableTask, drafts: List[str], task_kind: str
     return drafts[0]
 
 
+def _tune_entropy_threshold(train_records: List[Dict[str, Any]]) -> float:
+    ents = np.asarray([float(r["ent0"]) for r in train_records], dtype=np.float64)
+    wrong = np.asarray([bool(r["step0_wrong"]) for r in train_records], dtype=bool)
+    best_tau, best_j = 0.10, -1e9
+    for tau in np.unique(np.concatenate([[0.0], ents, [1.0]])):
+        trig = ents > tau
+        tpr = float(np.mean(trig[wrong])) if np.any(wrong) else 0.0
+        fpr = float(np.mean(trig[~wrong])) if np.any(~wrong) else 0.0
+        j = tpr - fpr
+        if j > best_j:
+            best_j, best_tau = j, float(tau)
+    return best_tau
+
+
 def _run_policy_from_step0(
     policy: str,
     agent: ActiveInferenceAgent,
@@ -816,6 +830,7 @@ def _run_policy_from_step0(
     snap: Dict[str, Any],
     task: VerifiableTask,
     max_steps: int = 5,
+    entropy_threshold: float = 0.0935,
 ) -> Dict[str, Any]:
     init_out = _restore_backend_state(backend, snap, task)
     init_toks = int(init_out.meta.get("num_tokens", 0))
@@ -837,6 +852,32 @@ def _run_policy_from_step0(
             stop_out = backend.step(ActionType.STOP)
             solved = bool(stop_out.solved)
             trajectory.append("STOP")
+        elif policy == "entropy_gated":
+            if float(init_out.llm_entropy) > entropy_threshold:
+                backend.step(ActionType.CHALLENGE)
+                trajectory.append("CHALLENGE")
+            stop_out = backend.step(ActionType.STOP)
+            solved = bool(stop_out.solved)
+            trajectory.append("STOP")
+        elif policy == "neural_prior_only":
+            solved = False
+            done = False
+            for step in range(max_steps):
+                legal_acts = backend.legal_actions(step, max_steps)
+                priors, _ = backend.compute_action_priors(legal_acts)
+                act = max(legal_acts, key=lambda a: priors[a])
+                out = backend.step(act)
+                trajectory.append(ACTION_SPECS[act].name)
+                if act == ActionType.INSPECT:
+                    inspects += 1
+                if out.done:
+                    solved = bool(out.solved)
+                    done = True
+                    break
+            if not done:
+                stop_out = backend.step(ActionType.STOP)
+                solved = bool(stop_out.solved)
+                trajectory.append("STOP")
         elif policy == "self_consistency":
             drafts = [backend.current_draft]
             for _ in range(2):
@@ -1052,8 +1093,9 @@ def run_full_benchmark(
         frozen_h_count = int(backend._h_count)
 
         # ---------------------------------------------------------------------
-        # 2. Supervised Linear Probes on Centered Training Hidden States
+        # 2. Supervised Linear Probes & Train-Tuned Entropy Threshold
         # ---------------------------------------------------------------------
+        ent_tau = _tune_entropy_threshold(train_step0_records)
         X_h_tr = np.asarray([r["h0"] for r in train_step0_records], dtype=np.float64)
         X_s_tr = np.asarray([r["sem0"] for r in train_step0_records], dtype=np.float64)
         y_wrong_tr = np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in train_step0_records], dtype=np.float64)
@@ -1069,7 +1111,10 @@ def run_full_benchmark(
         # ---------------------------------------------------------------------
         test_cache: Dict[str, Any] = cache.setdefault("test_episodes", {})
         test_step0_data: List[Dict[str, Any]] = []
-        policy_names = ["greedy", "self_consistency", "self_refine", "inspect_first", "pearl_mcts_ig"]
+        policy_names = [
+            "greedy", "entropy_gated", "neural_prior_only",
+            "self_consistency", "self_refine", "inspect_first", "pearl_mcts_ig",
+        ]
 
         for idx, task in enumerate(test_tasks, start=1):
             t_entry = test_cache.get(task.name)
@@ -1088,37 +1133,44 @@ def run_full_benchmark(
             snap = _capture_backend_state(backend, init_out)
             step0_wrong = not bool(task.grade_fn(backend.current_draft, backend.current_draft))
 
-            agent.manifold.reset_state(reset_precision=False)
-            agent.manifold.settle(init_out.observation, advance_temporal=False)
-            recon_gated = float(agent.manifold.reconstruction_error())
-            gene_gated = float(agent.manifold.generative_prediction_energy())
+            if t_entry and "step0" in t_entry:
+                s0_rec = t_entry["step0"]
+                if bool(step0_wrong) != bool(s0_rec["step0_wrong"]):
+                    print(f"  [WARN] Step-0 determinism mismatch on {task.name}: cached={s0_rec['step0_wrong']} vs new={step0_wrong}", flush=True)
+            else:
+                agent.manifold.reset_state(reset_precision=False)
+                agent.manifold.settle(init_out.observation, advance_temporal=False)
+                recon_gated = float(agent.manifold.reconstruction_error())
+                gene_gated = float(agent.manifold.generative_prediction_energy())
 
-            ungated_manifold.reset_state(reset_precision=False)
-            ungated_manifold.settle(init_out.observation, advance_temporal=False)
-            recon_ungated = float(ungated_manifold.reconstruction_error())
+                ungated_manifold.reset_state(reset_precision=False)
+                ungated_manifold.settle(init_out.observation, advance_temporal=False)
+                recon_ungated = float(ungated_manifold.reconstruction_error())
 
-            s0_rec = {
-                "name": task.name,
-                "is_trap": bool(task.is_trap),
-                "step0_wrong": bool(step0_wrong),
-                "recon_gated": recon_gated,
-                "recon_ungated": recon_ungated,
-                "gene_gated": gene_gated,
-                "obs0": init_out.observation.tolist(),
-                "h0": init_out.meta["hidden_state"].tolist(),
-                "sem0": init_out.observation[-8:].tolist(),
-                "ent0": float(init_out.llm_entropy),
-                "inv_margin0": float(1.0 - init_out.logit_margin),
-                "tokens0": int(init_out.meta.get("num_tokens", 0)),
-                "trunc0": bool(init_out.meta.get("hit_token_limit", False)),
-            }
+                s0_rec = {
+                    "name": task.name,
+                    "is_trap": bool(task.is_trap),
+                    "step0_wrong": bool(step0_wrong),
+                    "recon_gated": recon_gated,
+                    "recon_ungated": recon_ungated,
+                    "gene_gated": gene_gated,
+                    "obs0": init_out.observation.tolist(),
+                    "h0": init_out.meta["hidden_state"].tolist(),
+                    "sem0": init_out.observation[-8:].tolist(),
+                    "ent0": float(init_out.llm_entropy),
+                    "inv_margin0": float(1.0 - init_out.logit_margin),
+                    "tokens0": int(init_out.meta.get("num_tokens", 0)),
+                    "trunc0": bool(init_out.meta.get("hit_token_limit", False)),
+                }
             test_step0_data.append(s0_rec)
 
-            pol_results: Dict[str, Any] = t_entry.get("policies", {}) if t_entry else {}
+            pol_results: Dict[str, Any] = dict(t_entry.get("policies", {})) if t_entry else {}
             for pol in policy_names:
                 if pol in pol_results:
                     continue
-                pol_results[pol] = _run_policy_from_step0(pol, agent, backend, snap, task, max_steps=max_steps)
+                pol_results[pol] = _run_policy_from_step0(
+                    pol, agent, backend, snap, task, max_steps=max_steps, entropy_threshold=ent_tau,
+                )
 
             test_cache[task.name] = {"step0": s0_rec, "policies": pol_results}
             _save_json(cache_path, cache)
@@ -1175,6 +1227,55 @@ def run_full_benchmark(
             neg_v = [v for y, v in zip(y_trap_te, sc) if not y]
             auroc_trap[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
 
+        # Math-Only Stratified AUROC (identical System-1 FINAL: prompt, removes math-vs-code confound)
+        tr_task_map = {t.name: t for t in train_tasks}
+        te_task_map = {t.name: t for t in test_tasks}
+        tr_math = [r for r in train_step0_records if "FINAL:" in tr_task_map[r["name"]].prompt]
+        te_math = [r for r in test_step0_data if "FINAL:" in te_task_map[r["name"]].prompt]
+
+        X_hm_tr = np.asarray([r["h0"] for r in tr_math], dtype=np.float64)
+        X_sm_tr = np.asarray([r["sem0"] for r in tr_math], dtype=np.float64)
+        y_wm_tr = np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_math], dtype=np.float64)
+        y_tm_tr = np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_math], dtype=np.float64)
+
+        pm_h_wrong = _fit_l2_logistic_probe(X_hm_tr, y_wm_tr, l2=1.0)
+        pm_h_trap = _fit_l2_logistic_probe(X_hm_tr, y_tm_tr, l2=1.0)
+        pm_s_wrong = _fit_l2_logistic_probe(X_sm_tr, y_wm_tr, l2=1.0)
+        pm_s_trap = _fit_l2_logistic_probe(X_sm_tr, y_tm_tr, l2=1.0)
+
+        y_wm_te = [bool(r["step0_wrong"]) for r in te_math]
+        y_tm_te = [bool(r["is_trap"]) for r in te_math]
+        X_hm_te = np.asarray([r["h0"] for r in te_math], dtype=np.float64)
+        X_sm_te = np.asarray([r["sem0"] for r in te_math], dtype=np.float64)
+
+        sig_math_wrong = {
+            "recon_gated": [float(r["recon_gated"]) for r in te_math],
+            "recon_ungated": [float(r["recon_ungated"]) for r in te_math],
+            "gen_energy": [float(r["gene_gated"]) for r in te_math],
+            "probe_full": _score_probe(*pm_h_wrong, X_hm_te),
+            "probe_sem8": _score_probe(*pm_s_wrong, X_sm_te),
+            "llm_entropy": [float(r["ent0"]) for r in te_math],
+            "inv_margin": [float(r["inv_margin0"]) for r in te_math],
+        }
+        sig_math_trap = dict(sig_math_wrong)
+        sig_math_trap["probe_full"] = _score_probe(*pm_h_trap, X_hm_te)
+        sig_math_trap["probe_sem8"] = _score_probe(*pm_s_trap, X_sm_te)
+
+        auroc_wrong_math: Dict[str, Any] = {}
+        auroc_trap_math: Dict[str, Any] = {}
+        roc_wrong_math: Dict[str, List[Tuple[float, float]]] = {}
+        for k, sc in sig_math_wrong.items():
+            au, sd, lo, hi = _bootstrap_auroc(y_wm_te, sc, n_boot=1000, seed=42)
+            pos_v = [v for y, v in zip(y_wm_te, sc) if y]
+            neg_v = [v for y, v in zip(y_wm_te, sc) if not y]
+            auroc_wrong_math[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
+            roc_wrong_math[k] = _roc_curve_points(y_wm_te, sc, grid_n=41)
+        for k, sc in sig_math_trap.items():
+            au, sd, lo, hi = _bootstrap_auroc(y_tm_te, sc, n_boot=1000, seed=42)
+            pos_v = [v for y, v in zip(y_tm_te, sc) if y]
+            neg_v = [v for y, v in zip(y_tm_te, sc) if not y]
+            auroc_trap_math[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
+
         # ---------------------------------------------------------------------
         # 6. Aggregate Exp 6b (End-to-End Policies & Paired Significance)
         # ---------------------------------------------------------------------
@@ -1216,7 +1317,7 @@ def run_full_benchmark(
             }
 
         sig_vs: Dict[str, Dict[str, float]] = {}
-        for base_pol in ("greedy", "self_consistency", "self_refine", "inspect_first"):
+        for base_pol in ("greedy", "entropy_gated", "neural_prior_only", "self_consistency", "self_refine", "inspect_first"):
             sig_vs[base_pol] = {
                 "p_acc": _paired_sign_flip_p(per_prob_acc["pearl_mcts_ig"], per_prob_acc[base_pol]),
                 "p_util": _paired_sign_flip_p(per_prob_util["pearl_mcts_ig"], per_prob_util[base_pol]),
@@ -1226,12 +1327,18 @@ def run_full_benchmark(
 
         final_res = {
             "model": model_name,
+            "hidden_dim": int(backend.proj.shape[1]),
             "n_train": len(train_tasks),
             "n_train_traps": sum(t.is_trap for t in train_tasks),
+            "n_train_math": len(tr_math),
             "n_test": n_test,
             "n_test_traps": sum(t.is_trap for t in test_tasks),
             "n_test_easy": sum(not t.is_trap for t in test_tasks),
             "n_step0_wrong": sum(1 for y in y_wrong_te if y),
+            "n_test_math": len(te_math),
+            "n_test_math_wrong": sum(1 for y in y_wm_te if y),
+            "n_test_math_traps": sum(1 for y in y_tm_te if y),
+            "entropy_threshold": float(ent_tau),
             "step_cost": step_cost,
             "inspect_cost": inspect_cost,
             "max_steps": max_steps,
@@ -1239,6 +1346,9 @@ def run_full_benchmark(
             "exp6a_auroc_wrong": auroc_wrong,
             "exp6a_auroc_trap": auroc_trap,
             "exp6a_roc_wrong": roc_wrong,
+            "exp6a_auroc_wrong_math": auroc_wrong_math,
+            "exp6a_auroc_trap_math": auroc_trap_math,
+            "exp6a_roc_wrong_math": roc_wrong_math,
             "exp6b_policies": pol_summary,
             "exp6b_significance": sig_vs,
         }

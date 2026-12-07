@@ -815,7 +815,7 @@ def write_dat_files(res: Dict[str, Any], out_dir: str) -> None:
     # 6. Optional Live HF Benchmark Data
     hf = res.get("exp6_hf_eval")
     if hf and "exp6a_roc_wrong" in hf:
-        roc_w = hf["exp6a_roc_wrong"]
+        roc_w = hf.get("exp6a_roc_wrong_math", hf["exp6a_roc_wrong"])
         hf_roc_path = os.path.join(data_dir, "hf_roc.dat")
         with open(hf_roc_path, "w", encoding="utf-8") as f:
             f.write("fpr tpr_gated tpr_ungated tpr_probe tpr_ent\n")
@@ -830,6 +830,8 @@ def write_dat_files(res: Dict[str, Any], out_dir: str) -> None:
         pols = hf["exp6b_policies"]
         pareto_order = [
             ("greedy", "Greedy"),
+            ("entropy_gated", "Ent-Gated"),
+            ("neural_prior_only", "Neural-Prior"),
             ("self_consistency", "Self-Cons."),
             ("self_refine", "Self-Refine"),
             ("inspect_first", "Inspect-1st"),
@@ -839,6 +841,8 @@ def write_dat_files(res: Dict[str, Any], out_dir: str) -> None:
         with open(hf_par_path, "w", encoding="utf-8") as f:
             f.write("idx label tokens overall net_util\n")
             for idx, (pk, plbl) in enumerate(pareto_order, start=1):
+                if pk not in pols:
+                    continue
                 d = pols[pk]
                 f.write(f"{idx} {plbl} {d['avg_tokens']:.1f} {d['overall']*100:.2f} {d['net_util']:.4f}\n")
 
@@ -935,21 +939,34 @@ def write_latex_macros(res: Dict[str, Any], out_dir: str) -> None:
         sig_hf = hf["exp6b_significance"]
         aw = hf["exp6a_auroc_wrong"]
         at = hf["exp6a_auroc_trap"]
+        aw_m = hf.get("exp6a_auroc_wrong_math", aw)
+        at_m = hf.get("exp6a_auroc_trap_math", at)
+        h_dim = int(hf.get("hidden_dim", 3840))
         lines.extend([
             f"\\newcommand{{\\HFModelName}}{{\\texttt{{{hf['model']}}}}}",
+            f"\\newcommand{{\\HFHiddenDim}}{{{h_dim}}}",
             f"\\newcommand{{\\HFNTrain}}{{{hf['n_train']}}}",
+            f"\\newcommand{{\\HFNTrainMath}}{{{hf.get('n_train_math', 24)}}}",
             f"\\newcommand{{\\HFNTest}}{{{hf['n_test']}}}",
             f"\\newcommand{{\\HFNTestTraps}}{{{hf['n_test_traps']}}}",
             f"\\newcommand{{\\HFNTestEasy}}{{{hf['n_test_easy']}}}",
             f"\\newcommand{{\\HFNStepWrong}}{{{hf['n_step0_wrong']}}}",
+            f"\\newcommand{{\\HFNTestMath}}{{{hf.get('n_test_math', 38)}}}",
+            f"\\newcommand{{\\HFNTestMathWrong}}{{{hf.get('n_test_math_wrong', hf['n_step0_wrong'])}}}",
+            f"\\newcommand{{\\HFNTestMathTraps}}{{{hf.get('n_test_math_traps', 22)}}}",
+            f"\\newcommand{{\\HFEntTau}}{{{hf.get('entropy_threshold', 0.0935):.4f}}}",
         ])
         for pk, pfx in (
             ("greedy", "HFGreedy"),
+            ("entropy_gated", "HFEnt"),
+            ("neural_prior_only", "HFNP"),
             ("self_consistency", "HFSC"),
             ("self_refine", "HFSR"),
             ("inspect_first", "HFInsp"),
             ("pearl_mcts_ig", "HFPearl"),
         ):
+            if pk not in pols:
+                continue
             d = pols[pk]
             lines.extend([
                 f"\\newcommand{{\\{pfx}Overall}}{{{_pct(d['overall'])}\\%}}",
@@ -962,10 +979,14 @@ def write_latex_macros(res: Dict[str, Any], out_dir: str) -> None:
             ])
         for sk, spfx in (
             ("greedy", "HFPValVsGreedy"),
+            ("entropy_gated", "HFPValVsEnt"),
+            ("neural_prior_only", "HFPValVsNP"),
             ("self_consistency", "HFPValVsSC"),
             ("self_refine", "HFPValVsSR"),
             ("inspect_first", "HFPValVsInsp"),
         ):
+            if sk not in sig_hf:
+                continue
             lines.append(f"\\newcommand{{\\{spfx}Util}}{{{_fmt_pval(sig_hf[sk]['p_util'])}}}")
             lines.append(f"\\newcommand{{\\{spfx}Acc}}{{{_fmt_pval(sig_hf[sk]['p_acc'])}}}")
         for ak, apfx in (
@@ -979,6 +1000,8 @@ def write_latex_macros(res: Dict[str, Any], out_dir: str) -> None:
         ):
             lines.append(f"\\newcommand{{\\HFAurocWrong{apfx}}}{{{aw[ak]['auroc']:.3f} \\ensuremath{{\\pm}} {aw[ak]['sd']:.3f}}}")
             lines.append(f"\\newcommand{{\\HFAurocTrap{apfx}}}{{{at[ak]['auroc']:.3f} \\ensuremath{{\\pm}} {at[ak]['sd']:.3f}}}")
+            lines.append(f"\\newcommand{{\\HFAurocMathWrong{apfx}}}{{{aw_m[ak]['auroc']:.3f} \\ensuremath{{\\pm}} {aw_m[ak]['sd']:.3f}}}")
+            lines.append(f"\\newcommand{{\\HFAurocMathTrap{apfx}}}{{{at_m[ak]['auroc']:.3f} \\ensuremath{{\\pm}} {at_m[ak]['sd']:.3f}}}")
     tbl_dir = os.path.join(out_dir, "tables")
     os.makedirs(tbl_dir, exist_ok=True)
     with open(os.path.join(tbl_dir, "metrics_macros.tex"), "w", encoding="utf-8") as f:
@@ -1201,47 +1224,59 @@ Tempered action prior $(\tau, \epsilon)$ & $(2.75, 0.15)$ \\
     if hf and "exp6a_auroc_wrong" in hf:
         aw = hf["exp6a_auroc_wrong"]
         at = hf["exp6a_auroc_trap"]
+        aw_m = hf.get("exp6a_auroc_wrong_math", aw)
+        at_m = hf.get("exp6a_auroc_trap_math", at)
+        h_dim = int(hf.get("hidden_dim", 3840))
+        n_math = int(hf.get("n_test_math", 38))
+        n_math_w = int(hf.get("n_test_math_wrong", hf["n_step0_wrong"]))
         sig_rows = [
             ("recon_gated", "PC Error $\\varepsilon_0$ (Outcome-Gated)"),
             ("recon_ungated", "PC Error $\\varepsilon_0$ (Ungated Replay)"),
             ("gen_energy", "Generative Free Energy $\\mathcal{F}_{\\text{gen}}$"),
-            ("probe_full", "Supervised Linear Probe ($\\tilde{h}_0 \\in \\mathbb{R}^{3840}$)"),
+            ("probe_full", f"Supervised Linear Probe ($\\tilde{{h}}_0 \\in \\mathbb{{R}}^{{{h_dim}}}$)"),
             ("probe_sem8", "Supervised Linear Probe ($s_0 \\in \\mathbb{R}^{8}$)"),
             ("llm_entropy", "Token Entropy $H(\\pi_{\\text{LLM}})$"),
             ("inv_margin", "Inverse Top-2 Margin $(1 - \\Delta p)$"),
         ]
         best_aw = max(aw[k]["auroc"] for k, _ in sig_rows)
+        best_awm = max(aw_m[k]["auroc"] for k, _ in sig_rows)
         best_at = max(at[k]["auroc"] for k, _ in sig_rows)
+        best_atm = max(at_m[k]["auroc"] for k, _ in sig_rows)
         au_lines = [
-            r"\begin{table}[t]",
+            r"\begin{table*}[t]",
             r"\centering",
-            f"\\caption{{Live Step-0 mistake ($\\text{{wrong}}$, $n={hf['n_step0_wrong']}/{hf['n_test']}$) and trap ($n={hf['n_test_traps']}/{hf['n_test']}$) discrimination on held-out \\texttt{{{hf['model']}}} ($1,000$ bootstrap resamples).}}",
+            f"\\caption{{Live Step-0 mistake and trap discrimination on held-out \\texttt{{{hf['model']}}} ($1,000$ bootstrap resamples), comparing Pooled ($n={hf['n_test']}$, {hf['n_step0_wrong']} wrong) against Math-Only Stratified ($n={n_math}$, {n_math_w} wrong, identical System-1 \\texttt{{FINAL:}} prompt to remove format confounds).}}",
             r"\label{tab:hf_auroc}",
             r"\small",
-            r"\setlength{\tabcolsep}{3.5pt}",
-            r"\resizebox{\linewidth}{!}{%",
-            r"\begin{tabular}{@{}lcccc@{}}",
+            r"\setlength{\tabcolsep}{4pt}",
+            r"\resizebox{\textwidth}{!}{%",
+            r"\begin{tabular}{@{}lccccc@{}}",
             r"\toprule",
-            r"Signal & Mistake AUROC & $d_{\text{wrong}}$ & Trap AUROC & $d_{\text{trap}}$ \\",
+            f"Signal & All Mistake ($n={hf['n_test']}$) & Math Mistake ($n={n_math}$) & $d_{{\\text{{math}}}}$ & All Trap ($n={hf['n_test']}$) & Math Trap ($n={n_math}$) \\\\",
             r"\midrule",
         ]
         for k, lbl in sig_rows:
-            dw, dt = aw[k], at[k]
-            w_str = f"\\textbf{{{dw['auroc']:.3f} $\\pm$ {dw['sd']:.3f}}}" if abs(dw["auroc"] - best_aw) < 1e-6 else f"{dw['auroc']:.3f} $\\pm$ {dw['sd']:.3f}"
-            t_str = f"\\textbf{{{dt['auroc']:.3f} $\\pm$ {dt['sd']:.3f}}}" if abs(dt["auroc"] - best_at) < 1e-6 else f"{dt['auroc']:.3f} $\\pm$ {dt['sd']:.3f}"
-            au_lines.append(f"{lbl} & {w_str} & {dw['cohen_d']:.2f} & {t_str} & {dt['cohen_d']:.2f} \\\\")
-        au_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
+            dw, dwm, dt, dtm = aw[k], aw_m[k], at[k], at_m[k]
+            w_s = f"\\textbf{{{dw['auroc']:.3f} $\\pm$ {dw['sd']:.3f}}}" if abs(dw["auroc"] - best_aw) < 1e-6 else f"{dw['auroc']:.3f} $\\pm$ {dw['sd']:.3f}"
+            wm_s = f"\\textbf{{{dwm['auroc']:.3f} $\\pm$ {dwm['sd']:.3f}}}" if abs(dwm["auroc"] - best_awm) < 1e-6 else f"{dwm['auroc']:.3f} $\\pm$ {dwm['sd']:.3f}"
+            t_s = f"\\textbf{{{dt['auroc']:.3f} $\\pm$ {dt['sd']:.3f}}}" if abs(dt["auroc"] - best_at) < 1e-6 else f"{dt['auroc']:.3f} $\\pm$ {dt['sd']:.3f}"
+            tm_s = f"\\textbf{{{dtm['auroc']:.3f} $\\pm$ {dtm['sd']:.3f}}}" if abs(dtm["auroc"] - best_atm) < 1e-6 else f"{dtm['auroc']:.3f} $\\pm$ {dtm['sd']:.3f}"
+            au_lines.append(f"{lbl} & {w_s} & {wm_s} & {dwm['cohen_d']:+.2f} & {t_s} & {tm_s} \\\\")
+        au_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table*}"])
         with open(hf_au_path, "w", encoding="utf-8") as f:
             f.write("\n".join(au_lines) + "\n")
 
         pols = hf["exp6b_policies"]
         pol_specs = [
             ("greedy", "Greedy (Step-0 Stop)"),
+            ("entropy_gated", f"Entropy-Gated Refine ($H > {hf.get('entropy_threshold', 0.0935):.3f}$)"),
+            ("neural_prior_only", "Neural Prior Only ($\\arg\\max \\pi_0$)"),
             ("self_consistency", "Self-Consistency ($N=3$)"),
             ("self_refine", "Self-Refine ($2\\times$ Challenge)"),
             ("inspect_first", "Inspect-First Baseline"),
             ("pearl_mcts_ig", "Pearl MCTS (IG) [Frozen]"),
         ]
+        pol_specs = [(k, lbl) for k, lbl in pol_specs if k in pols]
         best_ov = max(pols[k]["overall"] for k, _ in pol_specs)
         best_tr = max(pols[k]["trap"] for k, _ in pol_specs)
         best_ez = max(pols[k]["easy"] for k, _ in pol_specs)
@@ -1249,7 +1284,7 @@ Tempered action prior $(\tau, \epsilon)$ & $(2.75, 0.15)$ \\
         ev_lines = [
             r"\begin{table*}[t]",
             r"\centering",
-            f"\\caption{{Held-out end-to-end evaluation on \\texttt{{{hf['model']}}} ($N={hf['n_test']}$ unseen tasks: {hf['n_test_traps']} traps, {hf['n_test_easy']} easy controls; $c_{{\\text{{step}}}}={hf['step_cost']:.2f}$, $c_{{\\text{{insp}}}}={hf['inspect_cost']:.2f}$; Docker sandbox).}}",
+            f"\\caption{{Held-out end-to-end evaluation on \\texttt{{{hf['model']}}} ($N={hf['n_test']}$ unseen tasks: {hf['n_test_traps']} traps, {hf['n_test_easy']} easy controls; Docker sandbox). Net Utility penalizes extra generations beyond Step 0 at $c_{{\\text{{step}}}}={hf['step_cost']:.2f}$ and inspections at $c_{{\\text{{insp}}}}={hf['inspect_cost']:.2f}$ (Step-0 \\textsc{{Stop}} incurs zero extra generation penalty).}}",
             r"\label{tab:hf_eval}",
             r"\small",
             r"\setlength{\tabcolsep}{4.5pt}",
@@ -1259,7 +1294,7 @@ Tempered action prior $(\tau, \epsilon)$ & $(2.75, 0.15)$ \\
             r"\midrule",
         ]
         for idx, (k, lbl) in enumerate(pol_specs):
-            if idx == 4:
+            if k == "pearl_mcts_ig":
                 ev_lines.append(r"\midrule")
             d = pols[k]
             ov_s = f"\\textbf{{{_pct(d['overall'])}\\%}}" if abs(d["overall"] - best_ov) < 1e-6 else f"{_pct(d['overall'])}\\%"
@@ -1494,23 +1529,30 @@ def write_latex_figures(out_dir: str, has_hf: bool = False, res: Optional[Dict[s
 
     hf_fig_path = os.path.join(fig_dir, "fig_hf_results.tex")
     if has_hf and res and res.get("exp6_hf_eval"):
-        pols = res["exp6_hf_eval"]["exp6b_policies"]
+        hf_d = res["exp6_hf_eval"]
+        pols = hf_d["exp6b_policies"]
+        h_dim = int(hf_d.get("hidden_dim", 3840))
         pts = [
             ("greedy", "Greedy", "gray!75!black", "o", "west, xshift=4pt"),
-            ("inspect_first", "Inspect-1st", "red!75!black", "diamond*", "south, yshift=4pt"),
-            ("pearl_mcts_ig", "Pearl-IG", "blue!75!black", "star", "north west, xshift=2pt, yshift=-3pt"),
+            ("inspect_first", "Inspect-1st", "red!75!black", "diamond*", "east, xshift=-4pt, align=right"),
+            ("neural_prior_only", "Neural-Prior", "purple!75!black", "pentagon*", "south, yshift=4pt"),
+            ("entropy_gated", "Ent-Gated", "brown!75!black", "halfcircle*", "north, yshift=-4pt"),
+            ("pearl_mcts_ig", "Pearl-IG", "blue!75!black", "star", "west, xshift=5pt"),
             ("self_consistency", "Self-Cons.", "orange!80!black", "square*", "north, yshift=-4pt"),
             ("self_refine", "Self-Refine", "teal!75!black", "triangle*", "east, xshift=-5pt"),
         ]
         plot_cmds = []
         for pk, lbl, col, mrk, anch in pts:
+            if pk not in pols:
+                continue
             d = pols[pk]
             xv = d["avg_tokens"]
             yv = d["overall"] * 100.0
             uv = d["net_util"]
+            txt = f"{lbl}\\\\({uv:+.2f})" if pk == "inspect_first" else f"{lbl} ({uv:+.2f})"
             plot_cmds.append(
                 f"\\addplot[only marks, mark={mrk}, mark size=3.3pt, {col}] coordinates {{({xv:.1f}, {yv:.2f})}};\n"
-                f"\\node[font=\\scriptsize, {col}, anchor={anch}] at (axis cs:{xv:.1f}, {yv:.2f}) {{{lbl} ({uv:+.2f})}};"
+                f"\\node[font=\\scriptsize, {col}, anchor={anch}] at (axis cs:{xv:.1f}, {yv:.2f}) {{{txt}}};"
             )
         fig_hf = r"""\begin{figure*}[t]
 \centering
@@ -1530,10 +1572,10 @@ def write_latex_figures(out_dir: str, has_hf: bool = False, res: Optional[Dict[s
 \addplot[teal!75!black, thick] table[x=fpr, y=tpr_probe]{data/hf_roc.dat};
 \addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/hf_roc.dat};
 \addplot[gray!70, thin, densely dotted, domain=0:1] {x};
-\legend{PC $\varepsilon_0$ (Gated), PC $\varepsilon_0$ (Ungated), Linear Probe (3840-D), Token Entropy $H$, Chance}
+\legend{PC $\varepsilon_0$ (Gated), PC $\varepsilon_0$ (Ungated), Linear Probe (""" + str(h_dim) + r"""-D), Token Entropy $H$, Chance}
 \end{axis}
 \end{tikzpicture}
-\caption{ROC curves for Step-0 mistake detection on live hidden states.}
+\caption{Math-only Step-0 mistake ROC ($n=\HFNTestMath$, identical System-1 prompt).}
 \end{subfigure}
 \hfill
 \begin{subfigure}[t]{0.49\textwidth}
@@ -1543,7 +1585,8 @@ def write_latex_figures(out_dir: str, has_hf: bool = False, res: Optional[Dict[s
     width=\textwidth, height=5.1cm,
     xlabel={Average Generated Tokens per Task},
     ylabel={Held-Out Accuracy (\%)},
-    xmin=0, xmax=440, ymin=62, ymax=108,
+    xmin=-20, xmax=450, ymin=62, ymax=108,
+    xtick={0, 100, 200, 300, 400},
     ymajorgrids=true, xmajorgrids=true, grid style={dashed, gray!25},
 ]
 """ + "\n".join(plot_cmds) + r"""
@@ -1551,7 +1594,7 @@ def write_latex_figures(out_dir: str, has_hf: bool = False, res: Optional[Dict[s
 \end{tikzpicture}
 \caption{Accuracy vs.\ token budget (labels show Net Utility; $N=\HFNTest$).}
 \end{subfigure}
-\caption{Live held-out evaluation on \HFModelName. Left: Step-0 error discrimination from centered final-norm hidden states vs.\ token entropy. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility.}
+\caption{Live held-out evaluation on \HFModelName. Left: Confound-free math-only Step-0 error ROC curves. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility across all 7 policies.}
 \label{fig:hf_results}
 \end{figure*}
 """
@@ -1713,15 +1756,15 @@ def write_manuscript(res: Dict[str, Any], out_dir: str) -> None:
         hf_section = r"""
 \subsection{Live Open-Weight LLM Evaluation on Gemma-4-12B-IT}
 \label{sec:hf_eval}
-To test whether Metacog transfers beyond synthetic dynamics to live open-weight language models, we train the controller for one pass on \HFNTrain\ verifiable math and Python coding tasks ($20$ deceptive/edge-case traps, $16$ easy controls) and freeze all parameters for held-out evaluation on \HFNTest\ completely unseen, disjoint tasks (\HFNTestTraps\ traps, \HFNTestEasy\ easy controls) using \HFModelName\ in \texttt{bfloat16} with a fail-closed Docker Python sandbox and an imperfect verifier ($20\%$ deterministic false-negative rate on numeric checks; public-only smoke tests on code tasks). Numeric tasks use deterministic System-1 direct answering at Step 0 (\texttt{FINAL: <number>}) while \textsc{Explore} and \textsc{Challenge} invoke full System-2 reasoning.
+To test whether the controller transfers beyond synthetic dynamics to live open-weight language models, we train Metacog for one pass on \HFNTrain\ verifiable math and Python coding tasks ($20$ deceptive/edge-case traps, $16$ easy controls) and freeze all parameters for held-out evaluation on \HFNTest\ completely unseen, disjoint tasks (\HFNTestTraps\ traps, \HFNTestEasy\ easy controls) using \HFModelName\ in \texttt{bfloat16} with a fail-closed Docker Python sandbox and an imperfect verifier ($20\%$ deterministic false-negative rate on numeric checks; public-only smoke tests on code tasks). Numeric tasks use deterministic System-1 direct answering at Step 0 (\texttt{FINAL: <number>}) while \textsc{Explore} and \textsc{Challenge} invoke full System-2 reasoning.
 
-\paragraph{Step-0 Mistake vs.\ Trap Discrimination (Exp 6a).}
-Across the \HFNTest\ held-out tasks, deterministic Step-0 greedy generation commits \HFNStepWrong\ mistakes ($16/22$ on math traps, $2/16$ on math controls, $0/22$ on coding tasks). Table~\ref{tab:hf_auroc} and Figure~\ref{fig:hf_results}(left) uncover an important empirical distinction relative to our synthetic testbed: on live \HFModelName\ hidden states, supervised $\ell_2$-logistic probes fit on the \HFNTrain\ centered training states achieve $\mathrm{AUROC}=\HFAurocWrongProbeFull$ for actual Step-0 mistakes ($\HFAurocTrapProbeFull$ for trap identity), and even the fixed 8-D random projection $s_0$ inside $\mathrm{Obs}_{36}$ preserves $\mathrm{AUROC}=\HFAurocWrongProbeSem$, outperforming token entropy ($\HFAurocWrongEntropy$) and inverse logit margin ($\HFAurocWrongMargin$). By contrast, unsupervised \texttt{ResonanceManifold} reconstruction error $\varepsilon_0$ remains below chance on the mixed 36-D live observation stream ($\HFAurocWrongGated$ outcome-gated vs.\ $\HFAurocWrongUngated$ ungated replay): because $\mathrm{Obs}_{36}$ mixes zero-padded JEV slots at Step 0 with cross-modality variance between concise direct math outputs and longer code drafts, an unsupervised bottleneck captures modality rather than the directional error subspace, and outcome gating alone does not turn an unsupervised autoencoder into a mistake detector on heterogeneous real prompts.
+\paragraph{Step-0 Mistake vs.\ Trap Discrimination \& Modality Stratification (Exp 6a).}
+Across the \HFNTest\ held-out tasks, deterministic Step-0 greedy generation commits \HFNStepWrong\ mistakes ($16/22$ on math traps, $2/16$ on math controls, $0/22$ on coding tasks). Because all Step-0 errors occur on short direct-answer numeric prompts while coding tasks generate $60$--$155$ tokens of Python, pooling across modalities creates a format confound that can inflate both token entropy and low-dimensional features. Table~\ref{tab:hf_auroc} and Figure~\ref{fig:hf_results}(left) therefore report \emph{both} Pooled ($n=\HFNTest$) and \textbf{Math-Only Stratified ($n=\HFNTestMath$)} AUROCs over numeric tasks sharing the identical System-1 \texttt{FINAL:} prompt (fitting probes solely on the \HFNTrainMath\ numeric training tasks). Within this confound-free math stratum, the full-dimensional supervised probe ($\tilde{h}_0 \in \mathbb{R}^{\HFHiddenDim}$) still leads at $\mathrm{AUROC}=\HFAurocMathWrongProbeFull$ ($d=+2.40$), outperforming token entropy ($\HFAurocMathWrongEntropy$, $d=+1.58$) and inverse margin ($\HFAurocMathWrongMargin$, $d=+1.29$), whereas the 8-D random projection probe drops from $\HFAurocWrongProbeSem$ (pooled) to $\HFAurocMathWrongProbeSem$ ($d=+0.85$). Meanwhile, unsupervised \texttt{ResonanceManifold} error $\varepsilon_0$ is systematically inverted on live trajectories ($\HFAurocMathWrongGated$ gated, $\HFAurocMathWrongUngated$ ungated, $d\approx -1.0$; trap $\mathrm{AUROC}=\HFAurocMathTrapGated$): solved multi-step trap episodes replay multiple \texttt{manifold.learn(..., 1.0)} updates versus single-step easy episodes, adapting the unsupervised autoencoder more tightly to trap trajectories.
 
 \input{tables/tab_hf_auroc}
 
-\paragraph{End-to-End Accuracy vs.\ Token \& Verifier Cost (Exp 6b).}
-Table~\ref{tab:hf_eval} and Figure~\ref{fig:hf_results}(right) compare the frozen \textbf{Pearl MCTS (IG)} controller against four baselines starting from the identical Step-0 greedy draft ($c_{\text{step}}=0.05$, $c_{\text{insp}}=0.16$). Greedy Step-0 stopping attains \HFGreedyOverall\ overall (\HFGreedyTrap\ on traps, \HFGreedyUtil\ net utility). \textbf{Pearl MCTS (IG)} achieves \HFPearlOverall\ overall (\HFPearlTrap\ traps, \HFPearlEasy\ easy) and \HFPearlUtil\ net utility ($p\HFPValVsGreedyUtil$ vs.\ Greedy), matching \texttt{Self-Consistency} ($N=3$: \HFSCOverall, \HFSCUtil; $p\HFPValVsSCUtil$) while using $2.76\times$ fewer tokens (\HFPearlTokens\ vs.\ \HFSCTokens) and $2.17\times$ fewer generations (\HFPearlGens\ vs.\ \HFSCGens). Relative to \texttt{Inspect-First} (\HFInspOverall, \HFInspUtil), Pearl MCTS matches accuracy while cutting external inspections by $5.7\times$ (\HFPearlInspects\ vs.\ \HFInspInspects), yielding a statistically significant net-utility gain ($p\HFPValVsInspUtil$). Unconditional $2\times$ \texttt{Self-Refine} solves \HFSRTrap\ of traps (\HFSRoverallPlaceholder\ \HFSROverall\ overall, \HFSRUtil\ utility; $p\HFPValVsSRUtil$ vs.\ Pearl MCTS) at $2.87\times$ higher token cost (\HFSRTokens\ vs.\ \HFPearlTokens\ tokens). Thus, even before replacing unsupervised PC with a supervised hidden-state probe feature, the coupled logit-telemetry + Potter RLS + Pearl causal controller achieves near-oracle accuracy at less than half the generation budget of unconditional multi-round baselines.
+\paragraph{End-to-End Accuracy vs.\ Neural Prior, Entropy Gating, \& Budget (Exp 6b).}
+Table~\ref{tab:hf_eval} and Figure~\ref{fig:hf_results}(right) compare the frozen \textbf{Pearl MCTS (IG)} controller against six baselines starting from the identical Step-0 greedy draft. Greedy Step-0 stopping attains \HFGreedyOverall\ overall (\HFGreedyTrap\ traps, \HFGreedyUtil\ net utility), while \texttt{Entropy-Gated Refine} ($H > \HFEntTau$, tuned on the \HFNTrain\ training tasks) improves to \HFEntOverall\ (\HFEntUtil\ utility). To isolate what the learned causal/RLS controller adds beyond Gemma-4's own action logits, \texttt{Neural Prior Only} ($\arg\max \pi_0$) achieves \HFNPOverall\ accuracy but invokes \HFNPInspects\ external inspections/task, dropping its net utility to \HFNPUtil. By contrast, \textbf{Pearl MCTS (IG)} achieves \HFPearlOverall\ accuracy (\HFPearlTrap\ traps, \HFPearlEasy\ easy) with only \HFPearlInspects\ inspections/task---a $5.5\times$ reduction vs.\ \texttt{Neural Prior Only} ($p\HFPValVsNPUtil$ on utility) and $5.7\times$ vs.\ \texttt{Inspect-First} (\HFInspOverall, \HFInspUtil; $p\HFPValVsInspUtil$)---yielding \HFPearlUtil\ net utility ($p\HFPValVsGreedyUtil$ vs.\ Greedy, $p\HFPValVsEntUtil$ vs.\ Entropy-Gated). It matches \texttt{Self-Consistency} ($N=3$: \HFSCOverall, \HFSCUtil; $p\HFPValVsSCUtil$) using $2.76\times$ fewer tokens (\HFPearlTokens\ vs.\ \HFSCTokens), while unconditional $2\times$ \texttt{Self-Refine} attains \HFSROverall\ (\HFSRUtil; $p\HFPValVsSRUtil$) at $2.87\times$ higher token cost (\HFSRTokens\ vs.\ \HFPearlTokens).
 
 \input{tables/tab_hf_eval}
 \input{figures/fig_hf_results}
@@ -1766,7 +1809,7 @@ Table~\ref{tab:hf_eval} and Figure~\ref{fig:hf_results}(right) compare the froze
 \maketitle
 
 \begin{abstract}
-Standard metacognitive controllers for Large Language Models (LLMs) trigger deliberation using output token entropy or uncalibrated self-critique prompts. On deceptive cognitive-reflection traps, however, autoregressive models frequently assign low token entropy and wide top-2 logit margins to plausible but erroneous intuitions. We present \textbf{Metacog}, a closed-loop metacognitive architecture combining three grounded components: (1) a hierarchical \emph{Resonance Manifold} performing monotone line-search predictive coding with outcome-gated replay plasticity over centered final-norm hidden states, logit telemetry, and multi-dimensional external evaluations; (2) a \emph{Prior-Reverted Potter Square-Root Bayesian Recursive Least Squares (RLS)} critic suite ($V$, $Q_a$, and conflict-transition heads) yielding bounded parameter covariances and exact parameter information gain $\mathrm{IG}_\theta$ alongside Laplace latent-state information gain $\mathrm{IG}_s$; and (3) a \emph{Pearl Causal Engine} employing Shachter's Bayes-Ball admissibility verification, cross-fitted H\'ajek doubly robust (AIPW) $\mathrm{do}$-calculus effects, marginal-variance-normalized out-of-fold logistic propensity overlap guards, and multi-action abductive counterfactuals to seed AlphaZero-style PUCT Monte Carlo Tree Search. In a controlled distribution-shift testbed across \NumSeeds\ random seeds (\TotalHeldOut\ held-out episodes, $25\%$ verifier false negatives), equipping the state critic with standardized predictive-coding surprise raises Pearl MCTS (IG) to \PearlIGOverallPM\ accuracy (\PearlIGTrapPM\ on traps) and \PearlIGUtilPM\ net utility, outperforming greedy Step-0 stopping (\GreedyOverall, \GreedyUtil), fixed $2\times$ challenge (\ChallOnlyOverall, \ChallOnlyUtil; $p\PValVsChallUtil$), inspect-first heuristics (\InspFirstOverall, \InspFirstUtil; $p\PValVsInspUtil$), and fixed $2\times$ exploration (\FixedOverall, \FixedUtil; $p\PValVsFixedUtil$). We further evaluate a frozen trained controller on \HFModelName\ across \HFNTest\ unseen reasoning and Docker-sandboxed coding tasks: Pearl MCTS (IG) improves accuracy from \HFGreedyOverall\ (Greedy) to \HFPearlOverall\ ($p\HFPValVsGreedyUtil$), matches Self-Consistency ($N=3$) and Inspect-First accuracy using $2.76\times$ fewer tokens and $5.7\times$ fewer verifier calls ($p\HFPValVsInspUtil$ vs.\ Inspect-First), and reveals that while supervised linear probes on centered hidden states separate Step-0 mistakes at $\mathrm{AUROC}=\HFAurocWrongProbeFull$ ($\HFAurocWrongProbeSem$ in 8-D), unsupervised 36-D reconstruction error alone does not isolate directional errors on heterogeneous live prompts.
+Standard LLM metacognitive controllers trigger deliberation using token entropy or uncalibrated self-critique prompts, which often fail when models assign high confidence to deceptive cognitive-reflection traps. We present \textbf{Metacog}, a closed-loop architecture integrating: (1) a \emph{Resonance Manifold} performing line-search predictive coding with outcome-gated replay over centered final-norm hidden states, logit telemetry, and external evaluations; (2) a \emph{Prior-Reverted Potter Square-Root Bayesian RLS} critic suite ($V$, $Q_a$, conflict-transition) yielding bounded covariances and exact $\mathrm{IG}_\theta$ alongside Laplace $\mathrm{IG}_s$; and (3) a \emph{Pearl Causal Engine} with Bayes-Ball admissibility, cross-fitted H\'ajek AIPW $\mathrm{do}$-effects, marginal-variance propensity overlap guards, and multi-action abductive counterfactuals guiding PUCT search. Across \NumSeeds\ distribution-shift seeds (\TotalHeldOut\ held-out episodes, $25\%$ verifier FNR), feeding standardized predictive-coding surprise to the state critic raises Pearl MCTS (IG) to \PearlIGOverallPM\ accuracy (\PearlIGTrapPM\ traps) and \PearlIGUtilPM\ net utility, significantly outperforming Greedy (\GreedyOverall, \GreedyUtil), Challenge-Only (\ChallOnlyOverall, \ChallOnlyUtil; $p\PValVsChallUtil$), Inspect-First (\InspFirstOverall, \InspFirstUtil; $p\PValVsInspUtil$), and Fixed-Explore (\FixedOverall, \FixedUtil; $p\PValVsFixedUtil$). On \HFModelName\ across \HFNTest\ unseen reasoning and Docker-sandboxed coding tasks, Pearl MCTS (IG) lifts accuracy from \HFGreedyOverall\ (Greedy) to \HFPearlOverall\ ($p\HFPValVsGreedyUtil$), cuts verifier calls $5.5\times$--$5.7\times$ vs.\ Neural-Prior-Only ($p\HFPValVsNPUtil$) and Inspect-First ($p\HFPValVsInspUtil$), uses $2.76\times$ fewer tokens than Self-Consistency ($N=3$), and shows via math-only stratification ($n=\HFNTestMath$) that supervised hidden-state probes separate mistakes at $\mathrm{AUROC}=\HFAurocMathWrongProbeFull$ while unsupervised 36-D reconstruction error does not.
 \end{abstract}
 
 \section{Introduction}
@@ -1907,7 +1950,7 @@ Table~\ref{tab:sensitivity} and Figure~\ref{fig:sensitivity_causal}(left) show a
 \input{figures/fig_sensitivity_causal}
 """ + hf_section + r"""
 \section{Limitations and Future Work}
-First, our live open-weight evaluation on \HFModelName\ reveals a critical design lesson: while a supervised linear probe on centered hidden states achieves $\mathrm{AUROC}=\HFAurocWrongProbeFull$ ($\HFAurocWrongProbeSem$ even in 8-D), the unsupervised 36-D \texttt{ResonanceManifold} bottleneck prioritizes cross-modality prompt variance over the directional error subspace ($\mathrm{AUROC}=\HFAurocWrongGated$). Integrating a slow online supervised or contrastive probe directly into $\tau_t$ and the state critic---rather than relying purely on unsupervised reconstruction residuals---is an immediate high-leverage upgrade. Second, our live benchmark comprises 60 held-out tasks from a single 12B model with System-1 Step-0 numeric probing; scaling to multi-seed live suites across additional open-weight families (e.g., 7B--32B reasoning models) and full multi-step LiveCodeBench benchmarks remains important future work. Third, \texttt{MultiActionSCM} assumes conditional ignorability given $W \in \mathbb{R}^{18}$ and local positivity; extreme off-policy shifts require continued uniform prior smoothing ($\epsilon=0.15$).
+First, our live open-weight evaluation on \HFModelName\ reveals two critical design lessons: while a supervised linear probe on centered hidden states achieves $\mathrm{AUROC}=\HFAurocMathWrongProbeFull$ even within the confound-free math stratum, the unsupervised 36-D \texttt{ResonanceManifold} bottleneck prioritizes cross-modality prompt variance and multi-step replay exposure imbalance over the directional error subspace ($\mathrm{AUROC}=\HFAurocMathWrongGated$). Integrating a slow online supervised or contrastive probe directly into $\tau_t$ and the state critic---rather than relying purely on unsupervised reconstruction residuals---is an immediate high-leverage upgrade. Second, our live benchmark comprises 60 held-out tasks from a single 12B model with System-1 Step-0 numeric probing; scaling to multi-seed live suites across additional open-weight families (e.g., 7B--32B reasoning models) and full multi-step LiveCodeBench benchmarks remains important future work. Third, \texttt{MultiActionSCM} assumes conditional ignorability given $W \in \mathbb{R}^{18}$ and local positivity; extreme off-policy shifts require continued uniform prior smoothing ($\epsilon=0.15$).
 
 \section{Conclusion}
 Metacog demonstrates that grounding LLM metacognitive control in predictive-coding surprise signals, prior-reverted Potter square-root Bayesian critics, and cross-fitted multi-action Pearl causal inference overcomes both confident-error blindness and brute-force verification cost. Across 1,500 shifted synthetic episodes and 60 unseen reasoning and Docker-sandboxed coding tasks on \HFModelName, pairing $\mathrm{IG}_\theta$ and $\mathrm{IG}_s$ epistemic drives with deconfounded $\mathrm{do}$-calculus and uncorrupted counterfactual abduction inside AlphaZero PUCT learns when to commit immediately, when to verify externally, and when to synthesize orthogonal trajectories under distribution shift.

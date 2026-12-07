@@ -1,6 +1,6 @@
 \begin{table*}[t]
 \centering
-\caption{Held-out end-to-end evaluation on \texttt{google/gemma-4-12B-it} ($N=60$ unseen tasks: 34 traps, 26 easy controls; $c_{\text{step}}=0.05$, $c_{\text{insp}}=0.16$; Docker sandbox).}
+\caption{Held-out end-to-end evaluation on \texttt{google/gemma-4-12B-it} ($N=60$ unseen tasks: 34 traps, 26 easy controls; Docker sandbox). Net Utility penalizes extra generations beyond Step 0 at $c_{\text{step}}=0.05$ and inspections at $c_{\text{insp}}=0.16$ (Step-0 \textsc{Stop} incurs zero extra generation penalty).}
 \label{tab:hf_eval}
 \small
 \setlength{\tabcolsep}{4.5pt}
@@ -9,6 +9,8 @@
 Policy & Overall (\%) & Traps (\%) & Easy (\%) & Avg Gens & Avg Tokens & Inspects & Net Utility \\
 \midrule
 Greedy (Step-0 Stop) & 70.0\% & 52.9\% & 92.3\% & 1.00 & 44 & 0.00 & +0.400 \\
+Entropy-Gated Refine ($H > 0.093$) & 90.0\% & 85.3\% & 96.2\% & 1.33 & 120 & 0.00 & +0.783 \\
+Neural Prior Only ($\arg\max \pi_0$) & 96.7\% & 94.1\% & \textbf{100.0\%} & 1.33 & 119 & 1.20 & +0.725 \\
 Self-Consistency ($N=3$) & 95.0\% & 91.2\% & \textbf{100.0\%} & 3.00 & 369 & 0.00 & +0.800 \\
 Self-Refine ($2\times$ Challenge) & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & 3.00 & 383 & 0.00 & \textbf{+0.900} \\
 Inspect-First Baseline & 95.0\% & 91.2\% & \textbf{100.0\%} & 1.28 & 105 & 1.25 & +0.686 \\

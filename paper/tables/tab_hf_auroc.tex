@@ -1,22 +1,22 @@
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\caption{Live Step-0 mistake ($\text{wrong}$, $n=18/60$) and trap ($n=34/60$) discrimination on held-out \texttt{google/gemma-4-12B-it} ($1,000$ bootstrap resamples).}
+\caption{Live Step-0 mistake and trap discrimination on held-out \texttt{google/gemma-4-12B-it} ($1,000$ bootstrap resamples), comparing Pooled ($n=60$, 18 wrong) against Math-Only Stratified ($n=38$, 18 wrong, identical System-1 \texttt{FINAL:} prompt to remove format confounds).}
 \label{tab:hf_auroc}
 \small
-\setlength{\tabcolsep}{3.5pt}
-\resizebox{\linewidth}{!}{%
-\begin{tabular}{@{}lcccc@{}}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Signal & Mistake AUROC & $d_{\text{wrong}}$ & Trap AUROC & $d_{\text{trap}}$ \\
+Signal & All Mistake ($n=60$) & Math Mistake ($n=38$) & $d_{\text{math}}$ & All Trap ($n=60$) & Math Trap ($n=38$) \\
 \midrule
-PC Error $\varepsilon_0$ (Outcome-Gated) & 0.435 $\pm$ 0.084 & -0.38 & 0.261 $\pm$ 0.064 & -0.89 \\
-PC Error $\varepsilon_0$ (Ungated Replay) & 0.431 $\pm$ 0.084 & -0.40 & 0.260 $\pm$ 0.064 & -0.90 \\
-Generative Free Energy $\mathcal{F}_{\text{gen}}$ & 0.352 $\pm$ 0.080 & -0.59 & 0.219 $\pm$ 0.060 & -1.07 \\
-Supervised Linear Probe ($\tilde{h}_0 \in \mathbb{R}^{3840}$) & \textbf{0.978 $\pm$ 0.015} & 3.22 & \textbf{0.902 $\pm$ 0.043} & 1.72 \\
-Supervised Linear Probe ($s_0 \in \mathbb{R}^{8}$) & 0.934 $\pm$ 0.033 & 2.31 & 0.851 $\pm$ 0.052 & 1.56 \\
-Token Entropy $H(\pi_{\text{LLM}})$ & 0.923 $\pm$ 0.038 & 2.01 & 0.857 $\pm$ 0.050 & 0.93 \\
-Inverse Top-2 Margin $(1 - \Delta p)$ & 0.853 $\pm$ 0.055 & 1.67 & 0.836 $\pm$ 0.053 & 0.92 \\
+PC Error $\varepsilon_0$ (Outcome-Gated) & 0.435 $\pm$ 0.084 & 0.239 $\pm$ 0.079 & -0.99 & 0.261 $\pm$ 0.064 & 0.190 $\pm$ 0.071 \\
+PC Error $\varepsilon_0$ (Ungated Replay) & 0.431 $\pm$ 0.084 & 0.239 $\pm$ 0.079 & -1.00 & 0.260 $\pm$ 0.064 & 0.190 $\pm$ 0.071 \\
+Generative Free Energy $\mathcal{F}_{\text{gen}}$ & 0.352 $\pm$ 0.080 & 0.231 $\pm$ 0.079 & -0.93 & 0.219 $\pm$ 0.060 & 0.170 $\pm$ 0.067 \\
+Supervised Linear Probe ($\tilde{h}_0 \in \mathbb{R}^{3840}$) & \textbf{0.978 $\pm$ 0.015} & \textbf{0.950 $\pm$ 0.032} & +2.40 & \textbf{0.902 $\pm$ 0.043} & 0.895 $\pm$ 0.056 \\
+Supervised Linear Probe ($s_0 \in \mathbb{R}^{8}$) & 0.934 $\pm$ 0.033 & 0.722 $\pm$ 0.087 & +0.85 & 0.851 $\pm$ 0.052 & 0.815 $\pm$ 0.078 \\
+Token Entropy $H(\pi_{\text{LLM}})$ & 0.923 $\pm$ 0.038 & 0.931 $\pm$ 0.038 & +1.58 & 0.857 $\pm$ 0.050 & \textbf{0.920 $\pm$ 0.049} \\
+Inverse Top-2 Margin $(1 - \Delta p)$ & 0.853 $\pm$ 0.055 & 0.894 $\pm$ 0.053 & +1.29 & 0.836 $\pm$ 0.053 & 0.915 $\pm$ 0.050 \\
 \bottomrule
 \end{tabular}
 }
-\end{table}
+\end{table*}
