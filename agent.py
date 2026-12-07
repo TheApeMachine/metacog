@@ -1,0 +1,390 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import pickle
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from action import ActionType, ACTION_SPECS, ALL_ACTIONS, CORE_ACTIONS, encode_action_vec
+from backends import StepOutcome
+from causal import CounterfactualEstimator, PearlCausalEngine
+from mcts import CausalMCTS, build_q_features
+from pace import PaceController
+from resonance import ResonanceManifold
+from rls import ActionRLS, RLS
+
+
+@dataclass
+class StepStartInfo:
+    step: int
+    action: ActionType
+    propensity: float
+    temperature: float
+    recon_err: float
+    temporal_err: float
+    gen_energy: float
+    rls_val: float
+    rls_scale: float
+    rls_ready: bool
+    ig_theta: float
+    ig_state: float
+    alpha: float
+    rep_ratio: float
+    draft_status: float
+    has_candidate: bool
+    mcts_stats: Dict[ActionType, Dict[str, Any]]
+
+
+@dataclass
+class StepTrace:
+    step: int
+    action: ActionType
+    propensity: float
+    temperature: float
+    llm_entropy: float
+    llm_surprisal: float
+    rep_ratio: float
+    draft_status: float
+    recon_err: float
+    temporal_err: float
+    gen_energy: float
+    delta_e: float
+    rls_val: float
+    rls_scale: float
+    ig_theta: float
+    ig_state: float
+    realized_ds: float
+    alpha: float
+    do_exp: float
+    story: str
+    scm_ready: bool
+    cf_hint: str
+    text: str
+    action_output: str = ""
+    auto_stop_text: str = ""
+    post_draft_status: float = 0.0
+    post_verifier_signal: float = 0.0
+    post_rep_ratio: float = 0.0
+    rls_ready: bool = False
+    pred_energy: float = 0.0
+    has_candidate: bool = True
+    step_reward: float = 0.0
+    hit_token_limit: bool = False
+    critique: str = ""
+    restored_best: str = ""
+    jev_composite: Optional[float] = None
+    jev_delta: Optional[float] = None
+    mcts_stats: Dict[ActionType, Dict[str, Any]] = field(default_factory=dict)
+
+
+@dataclass
+class PendingEpisode:
+    user_prompt: str
+    final_answer: str
+    hit_token_limit: bool
+    final_draft_status: float
+    obs_0: np.ndarray
+    step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]]
+    episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]]
+    traces: List[StepTrace]
+    final_action_cost: float
+    last_jev_score: Optional[float] = None
+
+
+class ActiveInferenceAgent:
+    SCHEMA_VERSION = 3
+
+    def __init__(self, obs_dim: int = 23, max_steps: int = 6, epistemic_mode: str = "ig", inspect_cost: float = 0.05, step_cost: float = 0.05, seed: int = 42) -> None:
+        self.schema_version = self.SCHEMA_VERSION
+        self.obs_dim = obs_dim
+        self.arch = [obs_dim, max(12, obs_dim // 2), 6]
+        self.inspect_cost = inspect_cost
+        self.manifold = ResonanceManifold(self.arch, len(ALL_ACTIONS), len(ALL_ACTIONS) + 1, alpha=0.04, seed=seed)
+        self.rls = RLS(self.arch[-1], initial_variance=1.0, forgetting_factor=0.995)
+        self.action_rls = ActionRLS(len(ALL_ACTIONS), dimension=12, initial_variance=1.0, forgetting_factor=0.992)
+        self.pace = PaceController(initial_alpha=0.04, min_alpha=0.008, max_alpha=0.14, window=48)
+        self.pearl = PearlCausalEngine(max_rows=350)
+        self.cf_estimator = CounterfactualEstimator(len(ALL_ACTIONS), len(PearlCausalEngine.BACKDOOR_COLS))
+        self.mcts = CausalMCTS(
+            self.manifold, self.rls, self.pearl, self.cf_estimator,
+            epistemic_mode=epistemic_mode, step_cost=step_cost, max_steps=max_steps, seed=seed,
+            action_rls=self.action_rls,
+        )
+        self.max_steps, self.episodes_seen = max_steps, 0
+        self.pending_episode: Optional[PendingEpisode] = None
+
+    def save(self, path: str) -> None:
+        # Never persist an unresolved conversational pending_episode across restarts
+        saved_pending = self.pending_episode
+        self.pending_episode = None
+        try:
+            with open(path, "wb") as f:
+                pickle.dump(self, f)
+        finally:
+            self.pending_episode = saved_pending
+
+    @classmethod
+    def load(cls, path: str) -> "ActiveInferenceAgent":
+        with open(path, "rb") as f:
+            obj = pickle.load(f)
+        if not isinstance(obj, cls):
+            raise TypeError(f"Checkpoint {path} is not an ActiveInferenceAgent")
+        obj.pending_episode = None
+        return obj
+
+    def _commit_episode_records(self, episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]], traces: List[StepTrace]) -> float:
+        gamma, n_rec = 0.90, len(episode_records)
+        returns, running = [0.0] * n_rec, 0.0
+        for idx in range(n_rec - 1, -1, -1):
+            running = episode_records[idx][5] + gamma * running
+            returns[idx] = running
+        for idx, (rec_z, rec_c, rec_act, rec_prop, rec_de, _, rec_temp) in enumerate(episode_records):
+            ret = returns[idx]
+            self.rls.observe(rec_z, ret)
+            self.action_rls.observe(int(rec_act), build_q_features(rec_z, rec_c), ret)
+            rec_w = np.concatenate([rec_z, rec_c])
+            row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
+            row[PearlCausalEngine.BACKDOOR_COLS], row[PearlCausalEngine.MEDIATOR_COL], row[PearlCausalEngine.TARGET_COL] = rec_w, rec_de, ret
+            row[PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(rec_act)], row[PearlCausalEngine.TEMP_COL], row[PearlCausalEngine.PROPENSITY_COL] = 1.0, rec_temp, rec_prop
+            self.pearl.append_row(row)
+            best_cf_act, best_cf_val = None, -1e9
+            for alt in ALL_ACTIONS:
+                if alt == rec_act:
+                    continue
+                cf_val, cf_prec, ready = self.pearl.abductive_counterfactual(row, alt)
+                if ready:
+                    self.cf_estimator.observe(rec_w, alt, cf_val, cf_prec)
+                    if cf_val > best_cf_val:
+                        best_cf_val, best_cf_act = cf_val, alt
+            if best_cf_act is not None and idx < len(traces):
+                traces[idx].cf_hint = f"cf:{ACTION_SPECS[best_cf_act].name}={best_cf_val:+.2f}"
+        self.episodes_seen += 1
+        return returns[0] if returns else 0.0
+
+    def apply_delayed_feedback(self, reward: float) -> Optional[PendingEpisode]:
+        pending = self.pending_episode
+        self.pending_episode = None
+        if pending is None or not pending.episode_records:
+            return None
+        r = float(np.clip(reward, -1.0, 1.0))
+        self.manifold.reset_state(reset_precision=False)
+        self.manifold.settle(pending.obs_0, advance_temporal=True)
+        for obs_next, act_idx, act_vec, step_plast, is_last in pending.step_transitions:
+            self.manifold.settle(obs_next, prev_action_idx=act_idx, prev_action_vec=act_vec, advance_temporal=False)
+            self.manifold.learn(prev_action_idx=act_idx, prev_action_vec=act_vec, plasticity_scale=(max(0.15, 0.5 * (r + 1.0)) if is_last else step_plast))
+        self.manifold.reset_state(reset_precision=False)
+        records = list(pending.episode_records)
+        last = records[-1]
+        records[-1] = (last[0], last[1], last[2], last[3], last[4], r - pending.final_action_cost, last[6])
+        self._commit_episode_records(records, pending.traces)
+        return pending
+
+    def run_episode(
+        self, env, initial_outcome: StepOutcome, learn: bool = True, defer_learning: bool = False,
+        on_init: Optional[Callable[[StepOutcome, float, float, float], None]] = None,
+        on_step_start: Optional[Callable[[StepStartInfo], None]] = None,
+        on_step: Optional[Callable[[StepTrace], None]] = None,
+    ) -> Tuple[bool, float, List[StepTrace]]:
+        self.manifold.reset_state(reset_precision=False)
+        outcome = initial_outcome
+        self.manifold.settle(outcome.observation, advance_temporal=False)
+        cur_gen_energy = self.manifold.generative_prediction_energy()
+        if on_init is not None:
+            on_init(outcome, self.manifold.reconstruction_error(), cur_gen_energy, self.pace.current_alpha)
+
+        avail_acts = getattr(env, "available_actions", CORE_ACTIONS)
+        chat_mode = bool(getattr(env, "chat_mode", False))
+        traces: List[StepTrace] = []
+        episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]] = []
+        obs_0 = outcome.observation.copy()
+        step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]] = []
+
+        for step in range(self.max_steps):
+            recon_err = self.manifold.reconstruction_error()
+            temporal_err, _ = self.manifold.temporal_error()
+            pred_energy = self.manifold.prediction_energy()
+            alpha, _, _ = self.pace.update(recon_err)
+            self.manifold.set_alpha(alpha)
+
+            z_top = self.manifold.top_state()
+            rls_pred = self.rls.predict(z_top)
+            jev_comp_cur = float(getattr(outcome, "jev_composite", 0.0))
+            controls_c = np.array([
+                outcome.llm_entropy, outcome.llm_surprisal, outcome.logit_margin,
+                recon_err, temporal_err, outcome.draft_status, outcome.rep_ratio,
+                1.0 if outcome.has_web_evidence else 0.0, 1.0 if outcome.has_workspace else 0.0,
+                1.0 if outcome.has_memory_evidence else 0.0,
+                1.0 if outcome.has_candidate else 0.0, jev_comp_cur,
+            ], dtype=np.float64)
+
+            eval_mode = (not learn) and (not defer_learning)
+            if defer_learning:
+                explore_eps, boltzmann_t = (0.05 if self.episodes_seen < 12 else 0.03), 0.14
+            elif learn:
+                explore_eps, boltzmann_t = (0.25 if self.episodes_seen < 12 else 0.08), (0.60 if self.episodes_seen < 12 else 0.20)
+            else:
+                explore_eps, boltzmann_t = 0.0, 0.0
+
+            if hasattr(env, "legal_actions"):
+                legal_acts = env.legal_actions(step, self.max_steps)
+            else:
+                legal_acts = [
+                    a for a in avail_acts
+                    if (outcome.has_candidate or a not in (ActionType.STOP, ActionType.INSPECT, ActionType.CHALLENGE))
+                    and (a != ActionType.INSPECT or (abs(outcome.draft_status) <= 0.1 and step < self.max_steps - 1))
+                ]
+                if not legal_acts:
+                    legal_acts = list(avail_acts)
+
+            if hasattr(env, "compute_action_priors"):
+                action_priors, _ = env.compute_action_priors(legal_acts)
+            else:
+                action_priors = None
+
+            action, propensity, mcts_stats = self.mcts.search(
+                z_top, controls_c, step, pred_energy, outcome.has_candidate,
+                available_actions=legal_acts,
+                iterations=45, explore_eps=explore_eps, boltzmann_temp=boltzmann_t,
+                action_priors=action_priors, eval_mode=eval_mode,
+                inspect_cost=self.inspect_cost, episodes_seen=self.episodes_seen,
+            )
+            spec, st_info = ACTION_SPECS[action], mcts_stats[action]
+            q_feat = build_q_features(z_top, controls_c)
+            z_next_pred = z_top if action == ActionType.STOP else self.manifold.predict_next_top(z_top, int(action), encode_action_vec(action))
+            ig_theta_a = self.action_rls.predict(int(action), q_feat).ig_theta
+            ig_state_a = self.manifold.laplace_state_ig(z_next_pred)
+            if step == 0:
+                self.manifold.advance_temporal_state()
+
+            if on_step_start is not None:
+                on_step_start(StepStartInfo(
+                    step, action, propensity, spec.temperature, recon_err, temporal_err, cur_gen_energy,
+                    rls_pred.value, rls_pred.scale, rls_pred.ready, ig_theta_a, ig_state_a,
+                    alpha, outcome.rep_ratio, outcome.draft_status, outcome.has_candidate, mcts_stats,
+                ))
+
+            next_outcome = env.step(action)
+            self.manifold.settle(next_outcome.observation, prev_action_idx=int(action), prev_action_vec=encode_action_vec(action), advance_temporal=False)
+            next_gen_energy = self.manifold.generative_prediction_energy()
+            raw_delta_e = cur_gen_energy - next_gen_energy
+            realized_ds = self.manifold.realized_state_kl()
+
+            trace = StepTrace(
+                step, action, propensity, spec.temperature, outcome.llm_entropy, outcome.llm_surprisal,
+                outcome.rep_ratio, outcome.draft_status, recon_err, temporal_err, cur_gen_energy, raw_delta_e,
+                rls_pred.value, rls_pred.scale, ig_theta_a, ig_state_a, realized_ds, alpha,
+                float(st_info["do_exp"]), str(st_info["story"]), bool(st_info["scm_ready"]), "",
+                outcome.text, next_outcome.text, "", next_outcome.draft_status, next_outcome.verifier_signal,
+                next_outcome.rep_ratio, rls_pred.ready, pred_energy, outcome.has_candidate, 0.0,
+                bool(next_outcome.meta.get("hit_token_limit", False)),
+                str(next_outcome.meta.get("critique", "")),
+                str(next_outcome.meta.get("restored_best", "")),
+                next_outcome.meta.get("jev_composite"),
+                next_outcome.meta.get("jev_delta"),
+                mcts_stats,
+            )
+            traces.append(trace)
+
+            action_cost = self.inspect_cost if action == ActionType.INSPECT else self.mcts.step_cost
+            is_final = next_outcome.done or (step + 1 >= self.max_steps)
+
+            if is_final:
+                if not next_outcome.done:
+                    next_outcome = env.step(ActionType.STOP)
+                    self.manifold.settle(next_outcome.observation, prev_action_idx=int(ActionType.STOP), prev_action_vec=encode_action_vec(ActionType.STOP), advance_temporal=False)
+                    trace.auto_stop_text = next_outcome.text
+                    if next_outcome.meta.get("restored_best"):
+                        trace.restored_best = str(next_outcome.meta["restored_best"])
+                trace.text = f"{trace.text}\n  -> FINAL: {next_outcome.text}"
+                solved = bool(next_outcome.solved) if next_outcome.solved is not None else False
+                step_r = (1.0 if solved else -1.0) - action_cost
+                trace.step_reward = step_r
+                episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature))
+                step_transitions.append((next_outcome.observation.copy(), int(action), encode_action_vec(action), 1.0, True))
+
+                if defer_learning:
+                    final_text = getattr(env, "current_draft", next_outcome.text)
+                    hit_lim = bool(getattr(env, "current_draft_truncated", next_outcome.meta.get("hit_token_limit", False)))
+                    last_jev = getattr(getattr(env, "jev", None), "last_composite", None)
+                    self.pending_episode = PendingEpisode(
+                        getattr(env, "task_prompt", ""), final_text, hit_lim, next_outcome.draft_status,
+                        obs_0, step_transitions, episode_records, traces, action_cost, last_jev_score=last_jev,
+                    )
+                    if on_step is not None:
+                        on_step(trace)
+                    return solved, 0.0, traces
+
+                if learn:
+                    # Replay transitions with outcome-gated generative plasticity (W, R)
+                    # while keeping transition model (A, B) learning across all steps.
+                    gen_plast = 1.0 if solved else 0.05
+                    self.manifold.reset_state(reset_precision=False)
+                    self.manifold.settle(obs_0, advance_temporal=True)
+                    for obs_next, act_idx, act_vec, step_plast, is_last in step_transitions:
+                        self.manifold.settle(obs_next, prev_action_idx=act_idx, prev_action_vec=act_vec, advance_temporal=False)
+                        eff_plast = (gen_plast if is_last else min(gen_plast, step_plast))
+                        self.manifold.learn(prev_action_idx=act_idx, prev_action_vec=act_vec, plasticity_scale=eff_plast)
+                    self.manifold.reset_state(reset_precision=False)
+                    ret0 = self._commit_episode_records(episode_records, traces)
+                    if on_step is not None:
+                        on_step(trace)
+                    return solved, ret0, traces
+
+                if on_step is not None:
+                    on_step(trace)
+                return solved, (1.0 if solved else -1.0), traces
+
+            if action == ActionType.INSPECT:
+                jev_delta = next_outcome.meta.get("jev_delta")
+                if chat_mode and jev_delta is not None and float(jev_delta) > 0.02:
+                    info_r = 0.12 * float(jev_delta)
+                else:
+                    info_r = 0.0
+                step_r = info_r - action_cost
+            elif action in (ActionType.BROWSE, ActionType.WORKSPACE, ActionType.MEMORY):
+                tool_bonus = 0.06 if next_outcome.verifier_signal > 0 else -0.15
+                step_r = tool_bonus - action_cost
+            else:
+                rep_pen = -0.22 if next_outcome.rep_ratio >= 0.70 else 0.0
+                step_r = rep_pen - action_cost
+
+            trace.step_reward = step_r
+            if on_step is not None:
+                on_step(trace)
+            episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature))
+            step_plast = 0.20 if next_outcome.verifier_signal < 0 else 1.0
+            step_transitions.append((next_outcome.observation.copy(), int(action), encode_action_vec(action), step_plast, False))
+            self.manifold.advance_temporal_state()
+            cur_gen_energy, outcome = next_gen_energy, next_outcome
+
+        return False, -1.0, traces
+
+
+def run_fixed_policy_episode(env, initial_outcome: StepOutcome, policy: str, max_steps: int = 5) -> Tuple[bool, int, int]:
+    steps, inspects = 0, 0
+    if policy == "greedy":
+        env.step(ActionType.EXPLOIT)
+        return bool(env.step(ActionType.STOP).solved), 2, 0
+    if policy == "fixed_temp":
+        for _ in range(min(2, max_steps - 1)):
+            env.step(ActionType.EXPLORE)
+            steps += 1
+        return bool(env.step(ActionType.STOP).solved), steps + 1, 0
+    if policy == "critique_regen":
+        env.step(ActionType.EXPLOIT)
+        env.step(ActionType.CHALLENGE)
+        env.step(ActionType.EXPLOIT)
+        return bool(env.step(ActionType.STOP).solved), 4, 0
+    if policy == "inspect_first":
+        while steps < max_steps - 1:
+            out = env.step(ActionType.INSPECT)
+            steps, inspects = steps + 1, inspects + 1
+            if out.verifier_signal >= 0.9:
+                break
+            if steps < max_steps - 1:
+                env.step(ActionType.EXPLORE)
+                steps += 1
+        return bool(env.step(ActionType.STOP).solved), steps + 1, inspects
+    raise ValueError(f"Unknown fixed policy: {policy}")

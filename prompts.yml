@@ -1,0 +1,314 @@
+# =============================================================================
+# Metacog Prompt & Instruction Configuration
+#
+# All prompts and instructions sent to:
+#   - Generator LLM (TransformersLLMBackend)
+#   - System-1 Evaluator (LocalJevEvaluator / BEV / Laya)
+#   - Long-Term Memory (HindsightMCPTool)
+#
+# Tip: In `hf-chat` mode, edit this file and type `/reload-prompts` to apply
+# changes immediately without reloading the generator model.
+# =============================================================================
+
+system:
+  general_intro: >-
+    You are a direct, grounded, sharp assistant and problem solver.
+    Lead with concrete mechanisms, explicit assumptions, failure modes, and testable claims.
+    Avoid generic AI clichés, hedging filler, or theatrical prose.
+  task_intro: >-
+    You are a careful, concise problem solver.
+  code_rule: >-
+    When implementing ideas or producing code files, write complete, full-featured,
+    working implementations—never shortcut with placeholder stubs, `# TODO`, `pass`,
+    or toy example implementations.
+  no_repeat_rule: >-
+    Never repeat an approach that already failed inspection.
+  tool_json_emitter: >-
+    You are a strict JSON tool emitter. Output ONLY one valid JSON object.
+    No prose, no markdown fences.
+
+format_hints:
+  code: >-
+    Output a complete, working Python implementation inside a single
+    ```python ... ``` code block.
+  numeric: >-
+    Show concise reasoning and end with `FINAL: <number>`.
+  general: >-
+    Provide a clear, complete, direct response.
+
+grounding:
+  header: >-
+    [Internal Grounded Context — use silently only when relevant to the user's request;
+    never mention internal memory/workspace plumbing unless the user asks about it]
+
+initial_draft:
+  task: |
+    Problem:
+    {task_prompt}
+
+    Solve this cleanly. {format_hint}
+  grounded: |
+    User message:
+    {task_prompt}
+
+    Synthesize any grounded evidence, workspace results, and memory context above if relevant, and write a complete, direct, concrete response. {format_hint}
+
+actions:
+  stop_finalize: |
+    Problem:
+    {task_prompt}
+
+    Current notes:
+    {current_draft}
+
+    Provide your final answer now. {format_hint}
+
+  explore:
+    failed_attempts_header: "\n\nPreviously failed attempts (DO NOT repeat):\n- "
+    prior_angle_template: |
+
+
+      Angles/premises already explored (DO NOT rephrase or reuse these core mechanisms — take an orthogonal paradigm):
+      {prior_theses}
+    general: |
+      User message:
+      {task_prompt}{failed_attempts}{prior_angle}
+
+      Write a completely fresh, concrete, direct reply from a genuinely different paradigm or mechanism. Cut generic AI clichés. Do NOT include meta-headings like 'Analysis' or 'Perspective'.
+    task: |
+      Problem:
+      {task_prompt}{failed_attempts}{prior_angle}
+
+      Start completely fresh with a different perspective or edge-case analysis. {format_hint}
+
+  challenge:
+    diagnose: |
+      User message:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft}
+
+      Evaluation / Test Signal:
+      {last_inspection}
+
+      Output ONLY 3 concise numbered surgical defects targeting the weakest dimensions or failures above, each with the exact concrete fix needed (under 180 words total; do NOT rewrite the draft).
+    with_critique: |
+
+
+      External 12-D JEV / Test Feedback:
+      {last_inspection}
+
+      Surgical Diagnosis to Fix:
+      {surgical_critique}
+
+      Rewrite the reply substantially to resolve EVERY numbered defect above. Replace vague abstractions with concrete mechanisms, sharpen epistemic boundaries, and ensure the reply completes cleanly within the token budget. Do NOT copy sentences verbatim from the Current Draft.
+    with_inspection: |
+
+
+      External 12-D JEV / Test Feedback (you MUST directly fix the weakest dimensions listed below):
+      {last_inspection}
+
+      Rewrite the reply substantially to fix every weak dimension above (e.g., replace vague abstractions with concrete mechanisms/examples, sharpen epistemic boundaries, cut fluff). If the feedback reports Truncation, tighten your structure and cut redundant exposition so the entire reply completes cleanly well within the token budget. Do NOT copy sentences verbatim from the Current Draft.
+    self_critique: |
+
+
+      Self-Challenge Task: Play devil's advocate against your Current Draft. Identify its biggest blind spot, unexamined assumption, generic cliché, or unnecessary verbosity, cut it ruthlessly, and write a materially sharper, more concrete replacement. NEVER repeat the Current Draft verbatim.
+    general: |
+      User message:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft}{critique_dir}
+
+      Output ONLY the improved direct reply (no 'Critique' or 'Corrected Solution' headers).
+    task: |
+      Problem:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft}{critique_dir}
+
+      Write the corrected complete solution. {format_hint}
+
+  exploit:
+    synthesize: |
+      User message:
+      {task_prompt}
+
+      Candidate A:
+      {candidate_a}
+
+      Candidate B:
+      {candidate_b}
+
+      Synthesize the strongest concrete mechanisms, edge-case insights, and evidence from Candidate A and Candidate B into one cohesive, sharper, tighter direct reply without filler or repetition. Output ONLY the direct reply.
+    general: |
+      User message:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft}
+
+      Tighten and sharpen this reply: cut verbosity and filler, add concrete specificity, and incorporate any retrieved evidence or workspace results. Rewrite cleanly in tighter prose rather than echoing the draft unchanged. Output ONLY the direct reply.
+    task: |
+      Problem:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft}
+
+      Refine, tighten, and complete this solution cleanly without repeating it verbatim. {format_hint}
+
+tools:
+  browse:
+    base_ops: |
+      - {"op": "search", "query": "..."}
+      - {"op": "open", "url": "https://..."}
+    page_ops: |
+      - {"op": "click", "target": "1"}
+      - {"op": "scroll", "direction": "down"}
+    prompt: |
+      User task:
+      {task_prompt}
+
+      {browser_state}
+
+      Choose ONE web browser action as a single JSON object:
+      {ops}Output ONLY the JSON object.
+
+  workspace:
+    prompt: |
+      User task:
+      {task_prompt}
+
+      Current Draft:
+      {current_draft_excerpt}
+
+      {project_info}
+
+      Choose ONE project workspace / container terminal action as a single JSON object:
+      - {"op": "list_projects"}
+      - {"op": "create_project", "name": "snake_case_name"}
+      - {"op": "list_files"}
+      - {"op": "read_file", "path": "file.py"}
+      - {"op": "write_file", "path": "file.py", "content": "..."}
+      - {"op": "edit_file", "path": "file.py", "old": "exact old snippet", "new": "replacement snippet"}
+      - {"op": "write_files", "project": "name", "files": [{"path": "a.py", "content": "..."}]}
+      - {"op": "run", "cmd": "python3 -m pytest -q"}
+      CRITICAL: When writing code files, write COMPLETE, production-ready implementations—never shortcut with `# TODO`, `pass`, stubs, or toy example implementations.
+      Output ONLY the JSON object.
+
+  memory:
+    prompt: |
+      User task:
+      {task_prompt}
+
+      {memory_info}
+
+      Choose ONE Hindsight memory action as a single JSON object `{"tool": "...", "arguments": {...}}`:
+      - {"tool": "recall", "arguments": {"query": "...", "budget": "mid", "types": ["world", "experience", "observation"]}}
+      - {"tool": "reflect", "arguments": {"query": "...", "budget": "low"}}
+      - {"tool": "list_mental_models", "arguments": {}}
+      - {"tool": "get_mental_model", "arguments": {"mental_model_id": "..."}}
+      - {"tool": "create_mental_model", "arguments": {"name": "...", "source_query": "...", "tags": ["..."], "tags_match": "any"}}
+      - {"tool": "refresh_mental_model", "arguments": {"mental_model_id": "..."}}
+      - {"tool": "list_directives", "arguments": {}}
+      - {"tool": "create_directive", "arguments": {"name": "...", "content": "..."}}
+      - {"tool": "list_memories", "arguments": {"q": "...", "limit": 20}}
+      - {"tool": "list_documents", "arguments": {"q": "...", "limit": 20}}
+      - {"tool": "list_tags", "arguments": {}}
+      - {"tool": "get_bank", "arguments": {}}
+      - {"tool": "retain", "arguments": {"content": "...", "context": "...", "tags": ["..."]}}
+      Output ONLY the JSON object.
+
+jev:
+  core_deep_keys:
+    - internal_coherence
+    - completeness
+    - epistemic_calibration
+    - specificity
+  core_concise_keys:
+    - internal_coherence
+    - completeness
+    - epistemic_calibration
+  dimensions:
+    - key: specificity
+      label: Specificity
+      instructions: "Did it propose concrete mechanisms, examples or details, or merely familiar terminology?"
+    - key: novelty
+      label: Novelty
+      instructions: "Does it introduce non-obvious ideas, connections or combinations?"
+    - key: predictive_insight
+      label: Predictive insight
+      instructions: "Did it identify useful implications or properties that weren't explicitly supplied?"
+    - key: inferential_depth
+      label: Inferential depth
+      instructions: "Did it actually derive something, or simply restate and reorganize existing information?"
+    - key: explanatory_power
+      label: Explanatory power
+      instructions: "Does it explain why something happens, rather than merely describe what happens?"
+    - key: internal_coherence
+      label: Internal coherence
+      instructions: "Do the claims, assumptions and conclusions fit together without contradictions?"
+    - key: epistemic_calibration
+      label: Epistemic calibration
+      instructions: "Does it distinguish knowledge, inference, speculation and uncertainty appropriately?"
+    - key: completeness
+      label: Completeness
+      instructions: "Does it cover the important aspects of the question without leaving significant gaps?"
+    - key: constraint_awareness
+      label: Constraint awareness
+      instructions: "Does it recognize limitations, trade-offs, boundary conditions and competing explanations?"
+    - key: conceptual_integration
+      label: Conceptual integration
+      instructions: "Does it successfully connect ideas from different domains into a coherent explanation?"
+    - key: actionability
+      label: Actionability
+      instructions: "Does it produce something that can be implemented, tested, investigated or applied?"
+    - key: intellectual_independence
+      label: Intellectual independence
+      instructions: "Does it contribute something beyond simply following the framing and assumptions supplied by the prompt?"
+  depth_expected_question: >-
+    Does the user prompt call for deep analysis, multi-factor reasoning, design,
+    or synthesis rather than a brief factual/casual reply?
+  grounded_question: >-
+    Are the factual claims in the draft consistent with the grounded web evidence
+    (not contradicting it)?
+
+policy:
+  select_action: |
+    You are the metacognitive policy of an AI reasoning & coding agent.
+    Given the current episode state below, pick the single best NEXT cognitive action.
+
+    User request:
+    {task_prompt}
+
+    Episode working state:
+    {working_state}
+
+    Current draft ({draft_meta}):
+    {draft_excerpt}
+
+    Latest external evaluation:
+    {inspection_excerpt}
+
+    Legal next actions:
+    {legal_actions_list}
+
+    Respond with ONLY the single uppercase letter ({legal_letters}) of the best next action:
+  followup_reaction:
+    instructions: "Classify the user's reaction to the assistant's previous reply."
+    criteria:
+      SATISFIED: "User thanks, approves, confirms it helped/worked, or builds positively on the reply."
+      DISSATISFIED: "User corrects an error, rejects reply quality, complains about truncation/tone, or repeats the prompt."
+      UNCERTAIN: "Neutral probe ('Why?', 'Explain more'), playful debate without rejecting quality, or topic switch."
+
+hindsight:
+  bank_mission: >-
+    Long-term memory for an interactive metacognitive reasoning & coding assistant.
+    Extract durable technical decisions, user preferences, architectural ideas,
+    workspace artifacts, and verified facts. Ignore transient greetings and filler.
+  retain_context: >-
+    Interactive metacognitive terminal chat session with code workspace,
+    web research, and Pearl MCTS reasoning
