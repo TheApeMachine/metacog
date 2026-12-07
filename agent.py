@@ -10,7 +10,7 @@ import numpy as np
 from action import ActionType, ACTION_SPECS, ALL_ACTIONS, CORE_ACTIONS, encode_action_vec
 from backends import StepOutcome
 from causal import CounterfactualEstimator, PearlCausalEngine
-from mcts import CausalMCTS, build_q_features
+from mcts import CausalMCTS, build_q_features, build_v_features
 from pace import PaceController
 from resonance import ResonanceManifold
 from rls import ActionRLS, RLS
@@ -88,14 +88,14 @@ class PendingEpisode:
     final_draft_status: float
     obs_0: np.ndarray
     step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]]
-    episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]]
+    episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]]
     traces: List[StepTrace]
     final_action_cost: float
     last_jev_score: Optional[float] = None
 
 
 class ActiveInferenceAgent:
-    SCHEMA_VERSION = 5
+    SCHEMA_VERSION = 6
 
     def __init__(self, obs_dim: int = 23, max_steps: int = 6, epistemic_mode: str = "ig", inspect_cost: float = 0.05, step_cost: float = 0.05, seed: int = 42) -> None:
         self.schema_version = self.SCHEMA_VERSION
@@ -107,15 +107,16 @@ class ActiveInferenceAgent:
         self.h_mean: Optional[np.ndarray] = None
         self.h_count: int = 0
         self.manifold = ResonanceManifold(self.arch, len(ALL_ACTIONS), len(ALL_ACTIONS) + 1, alpha=0.04, seed=seed)
-        self.rls = RLS(self.arch[-1], initial_variance=1.0, forgetting_factor=0.995)
+        self.rls = RLS(self.arch[-1] + 2, initial_variance=1.0, forgetting_factor=0.995)
         self.action_rls = ActionRLS(len(ALL_ACTIONS), dimension=12, initial_variance=1.0, forgetting_factor=0.992)
+        self.conflict_rls = ActionRLS(len(ALL_ACTIONS), dimension=self.arch[-1] + 2, initial_variance=1.0, forgetting_factor=0.99)
         self.pace = PaceController(initial_alpha=0.04, min_alpha=0.008, max_alpha=0.14, window=48)
         self.pearl = PearlCausalEngine(max_rows=350)
         self.cf_estimator = CounterfactualEstimator(len(ALL_ACTIONS), len(PearlCausalEngine.BACKDOOR_COLS))
         self.mcts = CausalMCTS(
             self.manifold, self.rls, self.pearl, self.cf_estimator,
             epistemic_mode=epistemic_mode, step_cost=step_cost, max_steps=max_steps, seed=seed,
-            action_rls=self.action_rls,
+            action_rls=self.action_rls, conflict_rls=self.conflict_rls,
         )
         self.max_steps, self.episodes_seen = max_steps, 0
         self.pending_episode: Optional[PendingEpisode] = None
@@ -139,23 +140,28 @@ class ActiveInferenceAgent:
         obj.pending_episode = None
         return obj
 
-    def _commit_episode_records(self, episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]], traces: List[StepTrace]) -> float:
+    def _commit_episode_records(self, episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]], traces: List[StepTrace]) -> float:
         gamma, n_rec = 0.90, len(episode_records)
         returns, running = [0.0] * n_rec, 0.0
         for idx in range(n_rec - 1, -1, -1):
             running = episode_records[idx][5] + gamma * running
             returns[idx] = running
-        for idx, (rec_z, rec_c, rec_act, rec_prop, rec_de, step_r_idx, rec_temp) in enumerate(episode_records):
+        for idx, (rec_z, rec_c, rec_act, rec_prop, rec_de, step_r_idx, rec_temp, rec_conflict) in enumerate(episode_records):
             ret = returns[idx]
-            self.rls.observe(rec_z, ret)
-            self.action_rls.observe(int(rec_act), build_q_features(rec_z, rec_c), ret)
+            rec_v = build_v_features(rec_z, rec_conflict, float(rec_c[5]))
+            self.rls.observe(rec_v, ret)
+            self.action_rls.observe(int(rec_act), build_q_features(rec_z, rec_c, conflict_sig=rec_conflict), ret)
             if idx == n_rec - 1:
                 td_target = step_r_idx
-            elif self.rls.noise_shape >= 3.0:
-                next_v = float(np.clip(self.rls.predict(episode_records[idx + 1][0]).value, -1.5, 1.5))
-                td_target = float(np.clip(step_r_idx + gamma * next_v, -2.0, 2.0))
             else:
-                td_target = ret
+                next_rec = episode_records[idx + 1]
+                self.conflict_rls.observe(int(rec_act), rec_v, float(next_rec[7]))
+                if self.rls.noise_shape >= 3.0:
+                    next_v_feat = build_v_features(next_rec[0], next_rec[7], float(next_rec[1][5]))
+                    next_v = float(np.clip(self.rls.predict(next_v_feat).value, -1.5, 1.5))
+                    td_target = float(np.clip(step_r_idx + gamma * next_v, -2.0, 2.0))
+                else:
+                    td_target = ret
             rec_w = np.concatenate([rec_z, rec_c])
             row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
             row[PearlCausalEngine.BACKDOOR_COLS], row[PearlCausalEngine.MEDIATOR_COL], row[PearlCausalEngine.TARGET_COL] = rec_w, rec_de, td_target
@@ -189,7 +195,7 @@ class ActiveInferenceAgent:
         self.manifold.reset_state(reset_precision=False)
         records = list(pending.episode_records)
         last = records[-1]
-        records[-1] = (last[0], last[1], last[2], last[3], last[4], r - pending.final_action_cost, last[6])
+        records[-1] = (last[0], last[1], last[2], last[3], last[4], r - pending.final_action_cost, last[6], last[7])
         self._commit_episode_records(records, pending.traces)
         return pending
 
@@ -210,7 +216,7 @@ class ActiveInferenceAgent:
         chat_mode = bool(getattr(env, "chat_mode", False))
         eval_mode = (not learn) and (not defer_learning)
         traces: List[StepTrace] = []
-        episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float]] = []
+        episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]] = []
         obs_0 = outcome.observation.copy()
         step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]] = []
 
@@ -223,9 +229,10 @@ class ActiveInferenceAgent:
                 self.manifold.set_alpha(alpha)
             else:
                 alpha = self.pace.current_alpha
+            conflict_sig = self.pace.standardized_surprise(recon_err)
 
             z_top = self.manifold.top_state()
-            rls_pred = self.rls.predict(z_top)
+            rls_pred = self.rls.predict(build_v_features(z_top, conflict_sig, outcome.draft_status))
             jev_comp_cur = float(getattr(outcome, "jev_composite", 0.0))
             controls_c = np.array([
                 outcome.llm_entropy, outcome.llm_surprisal, outcome.logit_margin,
@@ -267,9 +274,11 @@ class ActiveInferenceAgent:
                 inspect_cost=self.inspect_cost, episodes_seen=self.episodes_seen,
                 all_available_actions=list(avail_acts),
                 root_inspected=(abs(outcome.draft_status) > 0.1),
+                conflict_sig=conflict_sig,
+                root_draft_status=outcome.draft_status,
             )
             spec, st_info = ACTION_SPECS[action], mcts_stats[action]
-            q_feat = build_q_features(z_top, controls_c)
+            q_feat = build_q_features(z_top, controls_c, conflict_sig=conflict_sig)
             z_next_pred = z_top if action == ActionType.STOP else self.manifold.predict_next_top(z_top, int(action), encode_action_vec(action))
             ig_theta_a = self.action_rls.predict(int(action), q_feat).ig_theta
             ig_state_a = self.manifold.laplace_state_ig(z_next_pred)
@@ -342,7 +351,7 @@ class ActiveInferenceAgent:
                         solved = next_outcome.draft_status > 0.0
                 step_r = terminal_r - action_cost
                 trace.step_reward = step_r
-                episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature))
+                episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature, conflict_sig))
 
                 if defer_learning:
                     final_text = getattr(env, "current_draft", next_outcome.text)
@@ -393,7 +402,7 @@ class ActiveInferenceAgent:
             trace.step_reward = step_r
             if on_step is not None:
                 on_step(trace)
-            episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature))
+            episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature, conflict_sig))
             step_plast = 0.20 if next_outcome.verifier_signal < 0 else 1.0
             step_transitions.append((next_outcome.observation.copy(), int(action), encode_action_vec(action), step_plast, False))
             self.manifold.advance_temporal_state()

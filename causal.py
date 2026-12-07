@@ -260,8 +260,15 @@ def _propensity_overlap_condition(
 
     w_norm = np.maximum(weights, 0.0)
     w_sum = float(np.sum(w_norm))
-    overlap = float(np.sum((w_norm / w_sum) * (4.0 * e_oof * (1.0 - e_oof)))) if w_sum > 1e-12 else float(np.mean(4.0 * e_oof * (1.0 - e_oof)))
-    return 1.0 / max(1e-4, overlap)
+    if w_sum > 1e-12:
+        w_prob = w_norm / w_sum
+        p_bar = float(np.clip(np.sum(w_prob * t_col), 1e-4, 1.0 - 1e-4))
+        cond_var = float(np.sum(w_prob * (e_oof * (1.0 - e_oof))))
+    else:
+        p_bar = float(np.clip(np.mean(t_col), 1e-4, 1.0 - 1e-4))
+        cond_var = float(np.mean(e_oof * (1.0 - e_oof)))
+    marginal_var = p_bar * (1.0 - p_bar)
+    return marginal_var / max(1e-6, cond_var)
 
 
 def _weighted_corr(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> float:

@@ -23,3 +23,14 @@ class PaceController:
         self.log_alpha = float(np.clip(self.log_alpha + self.gain * (target - self.log_alpha), self.log_min, self.log_max))
         self.current_alpha = float(np.clip(math.exp(self.log_alpha), self.min_alpha, self.max_alpha))
         return self.current_alpha, exceedance_rank, True
+
+    def standardized_surprise(self, reconstruction_error: float) -> float:
+        """Return bounded z-scored reconstruction surprise relative to training history."""
+        if not math.isfinite(reconstruction_error) or len(self.history) < 8:
+            return 0.0
+        arr = np.asarray(self.history, dtype=np.float64)
+        mu = float(np.mean(arr))
+        sd = float(np.std(arr))
+        if sd <= 1e-4:
+            return 0.0
+        return float(math.tanh((reconstruction_error - mu) / (1.5 * sd)))

@@ -54,7 +54,7 @@ def run_ablation_suite(train_eps: int = 80, eval_eps: int = 100, inspect_cost: f
     heldout_tpl = base_train_env.clone_with_shifted_dynamics(seed=seed + 999, trap_prob=0.70, inspect_fnr=inspect_fnr, explore_escape=0.78, challenge_escape=0.68)
     print(f"{'Policy':<24} {'Overall':>8} {'Traps':>8} {'Easy':>8} {'Steps':>7} {'Inspects':>9} {'NetUtil':>9}")
     print("-" * 78)
-    for pol in ("greedy", "fixed_temp", "critique_regen", "inspect_first"):
+    for pol in ("greedy", "fixed_temp", "challenge_only", "critique_regen", "inspect_first"):
         ev_env = heldout_tpl.clone_with_shifted_dynamics(seed=seed + 999, trap_prob=0.70, inspect_fnr=inspect_fnr, explore_escape=0.78, challenge_escape=0.68)
         wins = traps = t_wins = easy = e_wins = tot_steps = tot_insp = 0
         for _ in range(eval_eps):
@@ -148,6 +148,7 @@ def run_hf_train(model_name: str, passes: int, max_steps: int, max_tokens: int, 
     if auroc_rec is not None and auroc_ent is not None:
         print(f"Trap AUROC (train): recon_err={auroc_rec:.3f} vs llm_entropy={auroc_ent:.3f}", flush=True)
     if save_path:
+        backend.sync_to_agent(agent)
         agent.save(save_path)
         print(f"\nSaved checkpoint to {save_path} (episodes_seen={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})")
 
@@ -505,7 +506,7 @@ def main() -> None:
     parser.add_argument("--epistemic-mode", choices=["none", "rls_scale", "ig"], default="ig")
     parser.add_argument("--inspect-cost", type=float, default=0.16)
     parser.add_argument("--inspect-fnr", type=float, default=0.25)
-    parser.add_argument("--policy", choices=["greedy", "fixed_temp", "critique_regen", "inspect_first", "pearl_mcts"], default="pearl_mcts")
+    parser.add_argument("--policy", choices=["greedy", "fixed_temp", "challenge_only", "critique_regen", "inspect_first", "pearl_mcts"], default="pearl_mcts")
     parser.add_argument("--model", type=str, default="google/gemma-4-12B-it")
     parser.add_argument("--dtype", choices=["auto", "bf16", "fp16", "fp32"], default="auto", help="Model precision (default auto -> bf16 on M4 Max)")
     parser.add_argument("--no-stream", action="store_true", help="Disable live token-by-token streaming")

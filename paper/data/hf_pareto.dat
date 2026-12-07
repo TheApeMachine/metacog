@@ -1,0 +1,6 @@
+idx label tokens overall net_util
+1 Greedy 43.7 70.00 0.4000
+2 Self-Cons. 369.0 95.00 0.8000
+3 Self-Refine 383.3 100.00 0.9000
+4 Inspect-1st 105.2 95.00 0.6858
+5 Pearl-IG 133.6 95.00 0.8462

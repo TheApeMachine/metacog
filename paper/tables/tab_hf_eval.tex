@@ -1,0 +1,19 @@
+\begin{table*}[t]
+\centering
+\caption{Held-out end-to-end evaluation on \texttt{google/gemma-4-12B-it} ($N=60$ unseen tasks: 34 traps, 26 easy controls; $c_{\text{step}}=0.05$, $c_{\text{insp}}=0.16$; Docker sandbox).}
+\label{tab:hf_eval}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Policy & Overall (\%) & Traps (\%) & Easy (\%) & Avg Gens & Avg Tokens & Inspects & Net Utility \\
+\midrule
+Greedy (Step-0 Stop) & 70.0\% & 52.9\% & 92.3\% & 1.00 & 44 & 0.00 & +0.400 \\
+Self-Consistency ($N=3$) & 95.0\% & 91.2\% & \textbf{100.0\%} & 3.00 & 369 & 0.00 & +0.800 \\
+Self-Refine ($2\times$ Challenge) & \textbf{100.0\%} & \textbf{100.0\%} & \textbf{100.0\%} & 3.00 & 383 & 0.00 & \textbf{+0.900} \\
+Inspect-First Baseline & 95.0\% & 91.2\% & \textbf{100.0\%} & 1.28 & 105 & 1.25 & +0.686 \\
+\midrule
+Pearl MCTS (IG) [Frozen] & 95.0\% & 91.2\% & \textbf{100.0\%} & 1.38 & 134 & 0.22 & +0.846 \\
+\bottomrule
+\end{tabular}
+\end{table*}

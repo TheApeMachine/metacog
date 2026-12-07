@@ -21,7 +21,7 @@
 \draw[arr] (llm) -- (obs);
 \draw[arr] (obs) -- (pc);
 \draw[arr] (pc) -- (pearl);
-\draw[arr] (pc) -- node[right, font=\tiny] {$z_L, \mathcal{F}, \mathrm{IG}_s$} (mcts);
+\draw[arr] (pc) -- node[left, font=\tiny] {$z_L, \mathcal{F}, \mathrm{IG}_s$} (mcts);
 \draw[arr] (pearl.south) -- ++(0,-0.36) -| node[pos=0.22, above, font=\tiny] {$\mathrm{do}(a), \mathrm{CF}_{a}$} ([xshift=0.75cm]mcts.north);
 \draw[arr] (llm) |- (prior);
 \draw[arr] (prior) -- (mcts);

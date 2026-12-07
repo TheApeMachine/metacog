@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Live Step-0 mistake ($\text{wrong}$, $n=18/60$) and trap ($n=34/60$) discrimination on held-out \texttt{google/gemma-4-12B-it} ($1,000$ bootstrap resamples).}
+\label{tab:hf_auroc}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Signal & Mistake AUROC & $d_{\text{wrong}}$ & Trap AUROC & $d_{\text{trap}}$ \\
+\midrule
+PC Error $\varepsilon_0$ (Outcome-Gated) & 0.435 $\pm$ 0.084 & -0.38 & 0.261 $\pm$ 0.064 & -0.89 \\
+PC Error $\varepsilon_0$ (Ungated Replay) & 0.431 $\pm$ 0.084 & -0.40 & 0.260 $\pm$ 0.064 & -0.90 \\
+Generative Free Energy $\mathcal{F}_{\text{gen}}$ & 0.352 $\pm$ 0.080 & -0.59 & 0.219 $\pm$ 0.060 & -1.07 \\
+Supervised Linear Probe ($\tilde{h}_0 \in \mathbb{R}^{3840}$) & \textbf{0.978 $\pm$ 0.015} & 3.22 & \textbf{0.902 $\pm$ 0.043} & 1.72 \\
+Supervised Linear Probe ($s_0 \in \mathbb{R}^{8}$) & 0.934 $\pm$ 0.033 & 2.31 & 0.851 $\pm$ 0.052 & 1.56 \\
+Token Entropy $H(\pi_{\text{LLM}})$ & 0.923 $\pm$ 0.038 & 2.01 & 0.857 $\pm$ 0.050 & 0.93 \\
+Inverse Top-2 Margin $(1 - \Delta p)$ & 0.853 $\pm$ 0.055 & 1.67 & 0.836 $\pm$ 0.053 & 0.92 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

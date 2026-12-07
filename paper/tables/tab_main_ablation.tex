@@ -9,17 +9,17 @@
 Policy / Variant & Overall (\%) & Traps (\%) & Easy (\%) & Avg Steps & Inspects & Net Utility \\
 \midrule
 Greedy (Step-0 Stop) & 27.9 \ensuremath{\pm} 4.9 & 0.0 \ensuremath{\pm} 0.0 & \textbf{100.0 \ensuremath{\pm} 0.0} & 1.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & -0.493 \ensuremath{\pm} 0.098 \\
-Fixed-Explore ($2\times$ Explore) & 82.7 \ensuremath{\pm} 4.1 & \textbf{83.3 \ensuremath{\pm} 4.4} & 81.4 \ensuremath{\pm} 5.7 & 3.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.505 \ensuremath{\pm} 0.083 \\
+Fixed-Explore ($2\times$ Explore) & 82.7 \ensuremath{\pm} 4.1 & 83.3 \ensuremath{\pm} 4.4 & 81.4 \ensuremath{\pm} 5.7 & 3.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.505 \ensuremath{\pm} 0.083 \\
 Challenge-Only ($2\times$ Challenge) & 80.5 \ensuremath{\pm} 5.1 & 79.5 \ensuremath{\pm} 6.4 & 82.5 \ensuremath{\pm} 5.3 & 3.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.459 \ensuremath{\pm} 0.102 \\
 Critique + Regen & 75.0 \ensuremath{\pm} 5.8 & 69.5 \ensuremath{\pm} 6.8 & 88.6 \ensuremath{\pm} 7.2 & 4.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.300 \ensuremath{\pm} 0.115 \\
 Inspect-First Baseline & 79.7 \ensuremath{\pm} 2.8 & 70.5 \ensuremath{\pm} 4.5 & \textbf{100.0 \ensuremath{\pm} 0.0} & 3.22 \ensuremath{\pm} 0.14 & 1.61 \ensuremath{\pm} 0.07 & +0.257 \ensuremath{\pm} 0.051 \\
 \midrule
-Pearl MCTS (No Causal $\mathrm{do}$) & 82.6 \ensuremath{\pm} 7.6 & 78.1 \ensuremath{\pm} 11.1 & 92.8 \ensuremath{\pm} 6.6 & 3.70 \ensuremath{\pm} 1.38 & 0.22 \ensuremath{\pm} 0.38 & +0.443 \ensuremath{\pm} 0.138 \\
-Pearl MCTS (No CF Seeding) & 84.3 \ensuremath{\pm} 6.3 & 78.7 \ensuremath{\pm} 10.4 & 96.3 \ensuremath{\pm} 2.7 & 3.08 \ensuremath{\pm} 1.47 & 0.07 \ensuremath{\pm} 0.23 & +0.523 \ensuremath{\pm} 0.126 \\
+Pearl MCTS (No Causal $\mathrm{do}$) & 88.1 \ensuremath{\pm} 5.6 & 85.0 \ensuremath{\pm} 7.9 & 95.9 \ensuremath{\pm} 4.0 & 2.92 \ensuremath{\pm} 0.76 & 0.09 \ensuremath{\pm} 0.26 & +0.606 \ensuremath{\pm} 0.094 \\
+Pearl MCTS (No CF Seeding) & 90.7 \ensuremath{\pm} 3.9 & 87.4 \ensuremath{\pm} 6.0 & 97.4 \ensuremath{\pm} 3.0 & 2.45 \ensuremath{\pm} 0.38 & 0.04 \ensuremath{\pm} 0.12 & \textbf{+0.688 \ensuremath{\pm} 0.085} \\
 \midrule
-Pearl MCTS ($\mathrm{epistemic}=\text{none}$) & 83.8 \ensuremath{\pm} 4.8 & 78.1 \ensuremath{\pm} 7.1 & 97.0 \ensuremath{\pm} 3.7 & 2.65 \ensuremath{\pm} 1.13 & 0.11 \ensuremath{\pm} 0.26 & +0.531 \ensuremath{\pm} 0.120 \\
-Pearl MCTS ($\mathrm{epistemic}=\sigma_{\text{RLS}}$) & 82.2 \ensuremath{\pm} 6.1 & 75.9 \ensuremath{\pm} 9.2 & 95.5 \ensuremath{\pm} 3.9 & 2.56 \ensuremath{\pm} 1.09 & 0.08 \ensuremath{\pm} 0.12 & +0.508 \ensuremath{\pm} 0.134 \\
-Pearl MCTS ($\mathrm{epistemic}=\mathrm{IG}$) & \textbf{85.1 \ensuremath{\pm} 4.9} & 81.3 \ensuremath{\pm} 7.0 & 94.1 \ensuremath{\pm} 5.1 & 3.00 \ensuremath{\pm} 1.45 & 0.04 \ensuremath{\pm} 0.08 & \textbf{+0.548 \ensuremath{\pm} 0.121} \\
+Pearl MCTS ($\mathrm{epistemic}=\text{none}$) & 89.1 \ensuremath{\pm} 7.2 & 86.6 \ensuremath{\pm} 9.4 & 96.1 \ensuremath{\pm} 5.7 & 3.16 \ensuremath{\pm} 1.27 & 0.09 \ensuremath{\pm} 0.27 & +0.614 \ensuremath{\pm} 0.152 \\
+Pearl MCTS ($\mathrm{epistemic}=\sigma_{\text{RLS}}$) & 85.2 \ensuremath{\pm} 8.5 & 80.5 \ensuremath{\pm} 11.9 & 97.2 \ensuremath{\pm} 3.2 & 2.50 \ensuremath{\pm} 0.55 & 0.10 \ensuremath{\pm} 0.25 & +0.568 \ensuremath{\pm} 0.150 \\
+Pearl MCTS ($\mathrm{epistemic}=\mathrm{IG}$) & \textbf{91.6 \ensuremath{\pm} 4.2} & \textbf{89.7 \ensuremath{\pm} 5.3} & 96.4 \ensuremath{\pm} 4.5 & 3.14 \ensuremath{\pm} 1.03 & 0.05 \ensuremath{\pm} 0.13 & +0.670 \ensuremath{\pm} 0.100 \\
 \bottomrule
 \end{tabular}
 \end{table*}

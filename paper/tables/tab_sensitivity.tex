@@ -3,22 +3,22 @@
 \caption{Sensitivity across $S_{\text{sweep}}=8$ seeds to verifier FNR (top, $c_{\text{insp}}=0.16$) and inspection cost (bottom, $\text{FNR}=25\%$).}
 \label{tab:sensitivity}
 \small
-\setlength{\tabcolsep}{3.5pt}
+\setlength{\tabcolsep}{3.0pt}
 \resizebox{\linewidth}{!}{%
-\begin{tabular}{@{}lcccccc@{}}
+\begin{tabular}{@{}lccccccc@{}}
 \toprule
-Regime & \multicolumn{2}{c}{Inspect-First} & \multicolumn{2}{c}{Fixed-$T$} & \multicolumn{2}{c}{Pearl MCTS (IG)} \\
-\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
- & Acc & NetUtil & Acc & NetUtil & Acc & NetUtil \\
+Regime & \multicolumn{2}{c}{Inspect-First} & \multicolumn{2}{c}{Fixed-Explore} & \multicolumn{3}{c}{Pearl MCTS (IG)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-8}
+ & Acc & NetUtil & Acc & NetUtil & Acc & Insp. & NetUtil \\
 \midrule
-$\text{FNR}=0\%$ & 96.1\% & +0.537 & 82.2\% & +0.495 & \textbf{85.9\%} & \textbf{+0.576} \\
-$\text{FNR}=15\%$ & 84.9\% & +0.342 & 82.2\% & +0.495 & \textbf{86.4\%} & \textbf{+0.555} \\
-$\text{FNR}=25\%$ & 80.3\% & +0.267 & 82.2\% & +0.495 & \textbf{86.2\%} & \textbf{+0.555} \\
-$\text{FNR}=40\%$ & 67.1\% & +0.038 & 82.2\% & +0.495 & \textbf{85.6\%} & \textbf{+0.573} \\
+$\text{FNR}=0\%$ & 96.1\% & +0.537 & 82.2\% & +0.495 & \textbf{90.0\%} & 0.03 & \textbf{+0.648} \\
+$\text{FNR}=15\%$ & 84.9\% & +0.342 & 82.2\% & +0.495 & \textbf{90.3\%} & 0.04 & \textbf{+0.640} \\
+$\text{FNR}=25\%$ & 80.3\% & +0.267 & 82.2\% & +0.495 & \textbf{90.4\%} & 0.01 & \textbf{+0.644} \\
+$\text{FNR}=40\%$ & 67.1\% & +0.038 & 82.2\% & +0.495 & \textbf{89.2\%} & 0.03 & \textbf{+0.627} \\
 \midrule
-$c_{\text{insp}}=0.04$ & 80.3\% & +0.460 & 82.2\% & +0.495 & \textbf{87.8\%} & \textbf{+0.587} \\
-$c_{\text{insp}}=0.16$ & 80.3\% & +0.267 & 82.2\% & +0.495 & \textbf{86.2\%} & \textbf{+0.555} \\
-$c_{\text{insp}}=0.30$ & 80.3\% & +0.042 & 82.2\% & +0.495 & \textbf{85.5\%} & \textbf{+0.577} \\
+$c_{\text{insp}}=0.04$ & 80.3\% & +0.460 & 82.2\% & +0.495 & \textbf{89.8\%} & 0.23 & \textbf{+0.672} \\
+$c_{\text{insp}}=0.16$ & 80.3\% & +0.267 & 82.2\% & +0.495 & \textbf{90.4\%} & 0.01 & \textbf{+0.644} \\
+$c_{\text{insp}}=0.30$ & 80.3\% & +0.042 & 82.2\% & +0.495 & \textbf{90.0\%} & 0.00 & \textbf{+0.651} \\
 \bottomrule
 \end{tabular}
 }

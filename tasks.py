@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import atexit
 from dataclasses import dataclass
+import os
 import re
 import subprocess
 import sys
 from typing import Callable, List, Optional, Tuple
+import uuid
 
 
 def extract_last_number(text: str) -> Optional[float]:
@@ -31,9 +34,62 @@ def summarize_candidate(text: str, kind: str) -> str:
     return text.strip().splitlines()[0][:50] if text.strip() else "empty"
 
 
-def _run_python_harness(code: str, harness: str, timeout: float = 3.0) -> Tuple[bool, str]:
+_HARNESS_CONTAINER: Optional[str] = None
+_HARNESS_DOCKER_IMAGE = os.environ.get("METACOG_DOCKER_IMAGE", "python:3.12-slim")
+
+
+def _cleanup_harness_container() -> None:
+    global _HARNESS_CONTAINER
+    if _HARNESS_CONTAINER:
+        try:
+            subprocess.run(["docker", "rm", "-f", _HARNESS_CONTAINER], capture_output=True, timeout=8)
+        except Exception:
+            pass
+        _HARNESS_CONTAINER = None
+
+
+atexit.register(_cleanup_harness_container)
+
+
+def _ensure_harness_container() -> str:
+    global _HARNESS_CONTAINER
+    if _HARNESS_CONTAINER is not None:
+        chk = subprocess.run(["docker", "inspect", "-f", "{{.State.Running}}", _HARNESS_CONTAINER], capture_output=True, text=True, timeout=5)
+        if chk.returncode == 0 and chk.stdout.strip() == "true":
+            return _HARNESS_CONTAINER
+        _cleanup_harness_container()
+    name = f"metacog_harness_{uuid.uuid4().hex[:8]}"
+    proc = subprocess.run(
+        [
+            "docker", "run", "-d", "--rm", "--name", name,
+            "--network", "none", "--memory", "256m", "--cpus", "1", "--read-only",
+            _HARNESS_DOCKER_IMAGE, "sleep", "infinity",
+        ],
+        capture_output=True, text=True, timeout=60,
+    )
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout).strip().splitlines()
+        reason = err[-1][:120] if err else f"docker exit {proc.returncode}"
+        raise RuntimeError(f"Fail-closed Docker Python harness unavailable ({reason}).")
+    _HARNESS_CONTAINER = name
+    return name
+
+
+def _run_python_harness(code: str, harness: str, timeout: float = 3.0, use_docker: Optional[bool] = None) -> Tuple[bool, str]:
+    docker_enabled = (os.environ.get("METACOG_NO_DOCKER", "0") != "1") if use_docker is None else use_docker
+    script = f"{code}\n\n{harness}\n"
     try:
-        proc = subprocess.run([sys.executable, "-c", f"{code}\n\n{harness}"], capture_output=True, text=True, timeout=timeout)
+        if docker_enabled:
+            cid = _ensure_harness_container()
+            t_sec = max(1, int(round(timeout)))
+            proc = subprocess.run(
+                ["docker", "exec", "-i", cid, "timeout", "-k", "1", str(t_sec), "python3", "-"],
+                input=script, capture_output=True, text=True, timeout=timeout + 2.0,
+            )
+            if proc.returncode == 124:
+                return False, "TimeoutExpired during test execution."
+        else:
+            proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=timeout)
         if proc.returncode == 0:
             return True, proc.stdout.strip() or "All checks PASSED."
         err = (proc.stderr or proc.stdout).strip().splitlines()

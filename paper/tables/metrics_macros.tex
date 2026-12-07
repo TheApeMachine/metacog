@@ -15,48 +15,113 @@
 \newcommand{\InspFirstOverall}{79.7\%}
 \newcommand{\InspFirstUtil}{+0.257}
 \newcommand{\InspFirstCount}{1.61}
-\newcommand{\MCTSNoneOverall}{83.8\%}
-\newcommand{\MCTSNoneTrap}{78.1\%}
-\newcommand{\MCTSNoneSteps}{2.65}
-\newcommand{\MCTSNoneUtil}{+0.531}
-\newcommand{\MCTSScaleOverall}{82.2\%}
-\newcommand{\MCTSScaleUtil}{+0.508}
-\newcommand{\PearlIGOverall}{85.1\%}
-\newcommand{\PearlIGOverallPM}{85.1 \ensuremath{\pm} 4.9\%}
-\newcommand{\PearlIGTrap}{81.3\%}
-\newcommand{\PearlIGTrapPM}{81.3 \ensuremath{\pm} 7.0\%}
-\newcommand{\PearlIGEasy}{94.1\%}
-\newcommand{\PearlIGSteps}{3.00}
-\newcommand{\PearlIGInspects}{0.04}
-\newcommand{\PearlIGUtil}{+0.548}
-\newcommand{\PearlIGUtilPM}{+0.548 \ensuremath{\pm} 0.121}
-\newcommand{\NoCausalOverall}{82.6\%}
-\newcommand{\NoCausalUtil}{+0.443}
-\newcommand{\NoCFOverall}{84.3\%}
-\newcommand{\NoCFUtil}{+0.523}
-\newcommand{\DeltaVsFixedPP}{+2.4}
-\newcommand{\PValVsFixed}{0.1174}
-\newcommand{\PValVsFixedUtil}{0.1563}
-\newcommand{\PValVsChallUtil}{0.0081}
+\newcommand{\MCTSNoneOverall}{89.1\%}
+\newcommand{\MCTSNoneTrap}{86.6\%}
+\newcommand{\MCTSNoneSteps}{3.16}
+\newcommand{\MCTSNoneUtil}{+0.614}
+\newcommand{\MCTSScaleOverall}{85.2\%}
+\newcommand{\MCTSScaleUtil}{+0.568}
+\newcommand{\PearlIGOverall}{91.6\%}
+\newcommand{\PearlIGOverallPM}{91.6 \ensuremath{\pm} 4.2\%}
+\newcommand{\PearlIGTrap}{89.7\%}
+\newcommand{\PearlIGTrapPM}{89.7 \ensuremath{\pm} 5.3\%}
+\newcommand{\PearlIGEasy}{96.4\%}
+\newcommand{\PearlIGSteps}{3.14}
+\newcommand{\PearlIGInspects}{0.05}
+\newcommand{\PearlIGUtil}{+0.670}
+\newcommand{\PearlIGUtilPM}{+0.670 \ensuremath{\pm} 0.100}
+\newcommand{\NoCausalOverall}{88.1\%}
+\newcommand{\NoCausalUtil}{+0.606}
+\newcommand{\NoCFOverall}{90.7\%}
+\newcommand{\NoCFUtil}{+0.688}
+\newcommand{\DeltaVsFixedPP}{+8.9}
+\newcommand{\PValVsFixed}{\ensuremath{<0.001}}
+\newcommand{\PValVsFixedUtil}{\ensuremath{<0.001}}
+\newcommand{\PValVsChallUtil}{\ensuremath{<0.001}}
 \newcommand{\PValVsInspUtil}{\ensuremath{<0.001}}
-\newcommand{\PValVsNoneUtil}{0.7305}
-\newcommand{\AurocRecon}{0.925 \ensuremath{\pm} 0.027}
-\newcommand{\AurocReconUngated}{0.928 \ensuremath{\pm} 0.025}
-\newcommand{\AurocGenE}{0.928 \ensuremath{\pm} 0.027}
+\newcommand{\PValVsNoneUtil}{\ensuremath{=0.2689}}
+\newcommand{\AurocRecon}{0.922 \ensuremath{\pm} 0.026}
+\newcommand{\AurocReconUngated}{0.920 \ensuremath{\pm} 0.028}
+\newcommand{\AurocGenE}{0.922 \ensuremath{\pm} 0.023}
 \newcommand{\AurocEntropy}{0.647 \ensuremath{\pm} 0.058}
 \newcommand{\AurocMargin}{0.678 \ensuremath{\pm} 0.043}
-\newcommand{\CohenRecon}{1.82}
-\newcommand{\CohenReconUngated}{1.67}
+\newcommand{\CohenRecon}{1.70}
+\newcommand{\CohenReconUngated}{1.72}
 \newcommand{\CohenEntropy}{0.55}
 \newcommand{\CFBinExploreMAE}{0.496}
 \newcommand{\CFMaExploreMAE}{0.051}
 \newcommand{\CFBinExploitMAE}{0.856}
 \newcommand{\CFMaExploitMAE}{0.053}
 \newcommand{\FalseShockPct}{0.0\%}
+\newcommand{\RareFalseShockPct}{0.0\%}
+\newcommand{\RareCondMean}{1.15}
 \newcommand{\ConfoundedShockPct}{100.0\%}
 \newcommand{\RLSCondMax}{200.4}
 \newcommand{\CFCondMax}{139.2}
 \newcommand{\HighCostInspCount}{0.00}
-\newcommand{\LowCostInspCount}{0.51}
-\newcommand{\HighFNRIGUtil}{+0.573}
+\newcommand{\LowCostInspCount}{0.23}
+\newcommand{\HighFNRIGUtil}{+0.627}
 \newcommand{\HighFNRInspUtil}{+0.038}
+\newcommand{\HFModelName}{\texttt{google/gemma-4-12B-it}}
+\newcommand{\HFNTrain}{36}
+\newcommand{\HFNTest}{60}
+\newcommand{\HFNTestTraps}{34}
+\newcommand{\HFNTestEasy}{26}
+\newcommand{\HFNStepWrong}{18}
+\newcommand{\HFGreedyOverall}{70.0\%}
+\newcommand{\HFGreedyTrap}{52.9\%}
+\newcommand{\HFGreedyEasy}{92.3\%}
+\newcommand{\HFGreedyGens}{1.00}
+\newcommand{\HFGreedyTokens}{44}
+\newcommand{\HFGreedyInspects}{0.00}
+\newcommand{\HFGreedyUtil}{+0.400}
+\newcommand{\HFSCOverall}{95.0\%}
+\newcommand{\HFSCTrap}{91.2\%}
+\newcommand{\HFSCEasy}{100.0\%}
+\newcommand{\HFSCGens}{3.00}
+\newcommand{\HFSCTokens}{369}
+\newcommand{\HFSCInspects}{0.00}
+\newcommand{\HFSCUtil}{+0.800}
+\newcommand{\HFSROverall}{100.0\%}
+\newcommand{\HFSRTrap}{100.0\%}
+\newcommand{\HFSREasy}{100.0\%}
+\newcommand{\HFSRGens}{3.00}
+\newcommand{\HFSRTokens}{383}
+\newcommand{\HFSRInspects}{0.00}
+\newcommand{\HFSRUtil}{+0.900}
+\newcommand{\HFInspOverall}{95.0\%}
+\newcommand{\HFInspTrap}{91.2\%}
+\newcommand{\HFInspEasy}{100.0\%}
+\newcommand{\HFInspGens}{1.28}
+\newcommand{\HFInspTokens}{105}
+\newcommand{\HFInspInspects}{1.25}
+\newcommand{\HFInspUtil}{+0.686}
+\newcommand{\HFPearlOverall}{95.0\%}
+\newcommand{\HFPearlTrap}{91.2\%}
+\newcommand{\HFPearlEasy}{100.0\%}
+\newcommand{\HFPearlGens}{1.38}
+\newcommand{\HFPearlTokens}{134}
+\newcommand{\HFPearlInspects}{0.22}
+\newcommand{\HFPearlUtil}{+0.846}
+\newcommand{\HFPValVsGreedyUtil}{\ensuremath{<0.001}}
+\newcommand{\HFPValVsGreedyAcc}{\ensuremath{<0.001}}
+\newcommand{\HFPValVsSCUtil}{\ensuremath{=0.4812}}
+\newcommand{\HFPValVsSCAcc}{\ensuremath{=1.0000}}
+\newcommand{\HFPValVsSRUtil}{\ensuremath{=0.2873}}
+\newcommand{\HFPValVsSRAcc}{\ensuremath{=0.2535}}
+\newcommand{\HFPValVsInspUtil}{\ensuremath{=0.0083}}
+\newcommand{\HFPValVsInspAcc}{\ensuremath{=1.0000}}
+\newcommand{\HFAurocWrongGated}{0.435 \ensuremath{\pm} 0.084}
+\newcommand{\HFAurocTrapGated}{0.261 \ensuremath{\pm} 0.064}
+\newcommand{\HFAurocWrongUngated}{0.431 \ensuremath{\pm} 0.084}
+\newcommand{\HFAurocTrapUngated}{0.260 \ensuremath{\pm} 0.064}
+\newcommand{\HFAurocWrongGenE}{0.352 \ensuremath{\pm} 0.080}
+\newcommand{\HFAurocTrapGenE}{0.219 \ensuremath{\pm} 0.060}
+\newcommand{\HFAurocWrongProbeFull}{0.978 \ensuremath{\pm} 0.015}
+\newcommand{\HFAurocTrapProbeFull}{0.902 \ensuremath{\pm} 0.043}
+\newcommand{\HFAurocWrongProbeSem}{0.934 \ensuremath{\pm} 0.033}
+\newcommand{\HFAurocTrapProbeSem}{0.851 \ensuremath{\pm} 0.052}
+\newcommand{\HFAurocWrongEntropy}{0.923 \ensuremath{\pm} 0.038}
+\newcommand{\HFAurocTrapEntropy}{0.857 \ensuremath{\pm} 0.050}
+\newcommand{\HFAurocWrongMargin}{0.853 \ensuremath{\pm} 0.055}
+\newcommand{\HFAurocTrapMargin}{0.836 \ensuremath{\pm} 0.053}

@@ -1,0 +1,51 @@
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.1cm,
+    xlabel={False Positive Rate},
+    ylabel={True Positive Rate},
+    xmin=0, xmax=1, ymin=0, ymax=1.02,
+    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    grid=both, grid style={dashed, gray!25},
+]
+\addplot[blue!75!black, very thick] table[x=fpr, y=tpr_gated]{data/hf_roc.dat};
+\addplot[purple!75!black, thick, dashdotted] table[x=fpr, y=tpr_ungated]{data/hf_roc.dat};
+\addplot[teal!75!black, thick] table[x=fpr, y=tpr_probe]{data/hf_roc.dat};
+\addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/hf_roc.dat};
+\addplot[gray!70, thin, densely dotted, domain=0:1] {x};
+\legend{PC $\varepsilon_0$ (Gated), PC $\varepsilon_0$ (Ungated), Linear Probe (3840-D), Token Entropy $H$, Chance}
+\end{axis}
+\end{tikzpicture}
+\caption{ROC curves for Step-0 mistake detection on live hidden states.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.1cm,
+    xlabel={Average Generated Tokens per Task},
+    ylabel={Held-Out Accuracy (\%)},
+    xmin=0, xmax=440, ymin=62, ymax=108,
+    ymajorgrids=true, xmajorgrids=true, grid style={dashed, gray!25},
+]
+\addplot[only marks, mark=o, mark size=3.3pt, gray!75!black] coordinates {(43.7, 70.00)};
+\node[font=\scriptsize, gray!75!black, anchor=west, xshift=4pt] at (axis cs:43.7, 70.00) {Greedy (+0.40)};
+\addplot[only marks, mark=diamond*, mark size=3.3pt, red!75!black] coordinates {(105.2, 95.00)};
+\node[font=\scriptsize, red!75!black, anchor=south, yshift=4pt] at (axis cs:105.2, 95.00) {Inspect-1st (+0.69)};
+\addplot[only marks, mark=star, mark size=3.3pt, blue!75!black] coordinates {(133.6, 95.00)};
+\node[font=\scriptsize, blue!75!black, anchor=north west, xshift=2pt, yshift=-3pt] at (axis cs:133.6, 95.00) {Pearl-IG (+0.85)};
+\addplot[only marks, mark=square*, mark size=3.3pt, orange!80!black] coordinates {(369.0, 95.00)};
+\node[font=\scriptsize, orange!80!black, anchor=north, yshift=-4pt] at (axis cs:369.0, 95.00) {Self-Cons. (+0.80)};
+\addplot[only marks, mark=triangle*, mark size=3.3pt, teal!75!black] coordinates {(383.3, 100.00)};
+\node[font=\scriptsize, teal!75!black, anchor=east, xshift=-5pt] at (axis cs:383.3, 100.00) {Self-Refine (+0.90)};
+\end{axis}
+\end{tikzpicture}
+\caption{Accuracy vs.\ token budget (labels show Net Utility; $N=\HFNTest$).}
+\end{subfigure}
+\caption{Live held-out evaluation on \HFModelName. Left: Step-0 error discrimination from centered final-norm hidden states vs.\ token entropy. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility.}
+\label{fig:hf_results}
+\end{figure*}

@@ -28,49 +28,62 @@
 \newlabel{sec:architecture}{{3}{2}{Architecture and Mathematical Formulation}{section.3}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Zero-Overhead State Encoding}{2}{subsection.3.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Resonance Manifold, Outcome-Gated Replay, and Pace Control}{2}{subsection.3.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Prior-Reverted Square-Root Bayesian RLS}{2}{subsection.3.3}\protected@file@percent }
 \citation{shachter1998bayes}
-\citation{robins1994estimation,bang2005doubly}
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces End-to-end closed-loop control architecture of Metacog. Final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, which anchors counterfactual Pearl causal estimation and tempered AlphaZero-style PUCT rollouts over cognitive and grounded external tools.}}{3}{figure.caption.2}\protected@file@percent }
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
 \newlabel{fig:architecture}{{1}{3}{End-to-end closed-loop control architecture of Metacog. Final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, which anchors counterfactual Pearl causal estimation and tempered AlphaZero-style PUCT rollouts over cognitive and grounded external tools}{figure.caption.2}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Modular architecture of the Metacog runtime stack (\texttt  {v5.py}).}}{3}{table.caption.6}\protected@file@percent }
 \newlabel{tab:architecture}{{1}{3}{Modular architecture of the Metacog runtime stack (\texttt {v5.py})}{table.caption.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Prior-Reverted Square-Root Bayesian RLS}{3}{subsection.3.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Pearl Causal Engine}{3}{subsection.3.4}\protected@file@percent }
 \newlabel{sec:causal}{{3.4}{3}{Pearl Causal Engine}{subsection.3.4}{}}
 \@writefile{toc}{\contentsline {paragraph}{Multi-Action Structural Outcome Model.}{3}{section*.7}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Cross-Fitted H\'ajek AIPW and Logistic Positivity Guard.}{3}{section*.8}\protected@file@percent }
+\citation{robins1994estimation,bang2005doubly}
+\@writefile{toc}{\contentsline {paragraph}{Cross-Fitted H\'ajek AIPW and Marginal-Variance Positivity Guard.}{4}{section*.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}AlphaZero PUCT Search and Symbolic Legality}{4}{subsection.3.5}\protected@file@percent }
 \@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces Metacog Closed-Loop Cognitive Episode}}{4}{algorithm.1}\protected@file@percent }
 \newlabel{alg:metacog}{{1}{4}{Metacog Closed-Loop Cognitive Episode}{algorithm.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}AlphaZero PUCT Search and Symbolic Legality}{4}{subsection.3.5}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {4}Experimental Setup}{4}{section.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5}Results and Analysis}{4}{section.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Held-Out Performance and Component Ablations}{4}{subsection.5.1}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Held-out distribution-shift evaluation ($S=15$ seeds, $N=100$ eval episodes/seed; $\mathrm  {trap\_prob}: 0.60 \to 0.70$, verifier FNR $=25\%$, $c_{\text  {insp}}=0.16$, mean $\pm $ SD).}}{5}{table.caption.9}\protected@file@percent }
-\newlabel{tab:main_ablation}{{2}{5}{Held-out distribution-shift evaluation ($S=15$ seeds, $N=100$ eval episodes/seed; $\mathrm {trap\_prob}: 0.60 \to 0.70$, verifier FNR $=25\%$, $c_{\text {insp}}=0.16$, mean $\pm $ SD)}{table.caption.9}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Held-out shifted-dynamics ablation (mean $\pm $ SD across seeds). Disabling causal $\mathrm  {do}$-bonuses or counterfactual seeding degrades performance relative to full Pearl MCTS (IG).}}{5}{figure.caption.10}\protected@file@percent }
-\newlabel{fig:ablation}{{2}{5}{Held-out shifted-dynamics ablation (mean $\pm $ SD across seeds). Disabling causal $\mathrm {do}$-bonuses or counterfactual seeding degrades performance relative to full Pearl MCTS (IG)}{figure.caption.10}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results and Analysis}{5}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Held-Out Performance and Component Ablations}{5}{subsection.5.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Online Convergence and Mechanism of Conflict Detection}{5}{subsection.5.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Step-0 deceptive-trap discrimination across 15 seeds ($N=1500$ held-out episodes).}}{5}{table.caption.11}\protected@file@percent }
-\newlabel{tab:auroc}{{3}{5}{Step-0 deceptive-trap discrimination across 15 seeds ($N=1500$ held-out episodes)}{table.caption.11}{}}
+\newlabel{sec:auroc}{{5.2}{5}{Online Convergence and Mechanism of Conflict Detection}{subsection.5.2}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Robustness to Imperfect, Costly Verifiers and Causal Integrity}{5}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.4}Live Open-Weight LLM Evaluation on Gemma-4-12B-IT}{5}{subsection.5.4}\protected@file@percent }
+\newlabel{sec:hf_eval}{{5.4}{5}{Live Open-Weight LLM Evaluation on Gemma-4-12B-IT}{subsection.5.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{Step-0 Mistake vs.\ Trap Discrimination (Exp 6a).}{5}{section*.16}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Held-out distribution-shift evaluation ($S=15$ seeds, $N=100$ eval episodes/seed; $\mathrm  {trap\_prob}: 0.60 \to 0.70$, verifier FNR $=25\%$, $c_{\text  {insp}}=0.16$, mean $\pm $ SD).}}{6}{table.caption.9}\protected@file@percent }
+\newlabel{tab:main_ablation}{{2}{6}{Held-out distribution-shift evaluation ($S=15$ seeds, $N=100$ eval episodes/seed; $\mathrm {trap\_prob}: 0.60 \to 0.70$, verifier FNR $=25\%$, $c_{\text {insp}}=0.16$, mean $\pm $ SD)}{table.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Held-out shifted-dynamics ablation (mean $\pm $ SD across seeds). Disabling causal $\mathrm  {do}$-bonuses degrades overall accuracy and Net Utility relative to full Pearl MCTS (IG).}}{6}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:ablation}{{2}{6}{Held-out shifted-dynamics ablation (mean $\pm $ SD across seeds). Disabling causal $\mathrm {do}$-bonuses degrades overall accuracy and Net Utility relative to full Pearl MCTS (IG)}{figure.caption.10}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Step-0 deceptive-trap discrimination across 15 seeds ($N=1500$ held-out episodes).}}{6}{table.caption.11}\protected@file@percent }
+\newlabel{tab:auroc}{{3}{6}{Step-0 deceptive-trap discrimination across 15 seeds ($N=1500$ held-out episodes)}{table.caption.11}{}}
+\@writefile{toc}{\contentsline {paragraph}{End-to-End Accuracy vs.\ Token \& Verifier Cost (Exp 6b).}{6}{section*.18}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Sensitivity across $S_{\text  {sweep}}=8$ seeds to verifier FNR (top, $c_{\text  {insp}}=0.16$) and inspection cost (bottom, $\text  {FNR}=25\%$).}}{6}{table.caption.13}\protected@file@percent }
+\newlabel{tab:sensitivity}{{4}{6}{Sensitivity across $S_{\text {sweep}}=8$ seeds to verifier FNR (top, $c_{\text {insp}}=0.16$) and inspection cost (bottom, $\text {FNR}=25\%$)}{table.caption.13}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon _0$ reliably detects traps where confident token entropy $H$ remains near chance.}}{7}{figure.caption.12}\protected@file@percent }
+\newlabel{fig:learning_roc}{{3}{7}{Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon _0$ reliably detects traps where confident token entropy $H$ remains near chance}{figure.caption.12}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse.}}{7}{figure.caption.15}\protected@file@percent }
+\newlabel{fig:sensitivity_causal}{{4}{7}{Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse}{figure.caption.15}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=15$ seeds.}}{7}{table.caption.14}\protected@file@percent }
+\newlabel{tab:causal_integrity}{{5}{7}{Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=15$ seeds}{table.caption.14}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Live Step-0 mistake ($\text  {wrong}$, $n=18/60$) and trap ($n=34/60$) discrimination on held-out \texttt  {google/gemma-4-12B-it} ($1,000$ bootstrap resamples).}}{7}{table.caption.17}\protected@file@percent }
+\newlabel{tab:hf_auroc}{{6}{7}{Live Step-0 mistake ($\text {wrong}$, $n=18/60$) and trap ($n=34/60$) discrimination on held-out \texttt {google/gemma-4-12B-it} ($1,000$ bootstrap resamples)}{table.caption.17}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Limitations and Future Work}{7}{section.6}\protected@file@percent }
 \bibstyle{plainnat}
 \bibdata{references}
 \bibcite{bang2005doubly}{{1}{2005}{{Bang and Robins}}{{}}}
 \bibcite{bierman1977factorization}{{2}{1977}{{Bierman}}{{}}}
 \bibcite{frederick2005cognitive}{{3}{2005}{{Frederick}}{{}}}
 \bibcite{friston2017active}{{4}{2017}{{Friston et~al.}}{{Friston, FitzGerald, Rigoli, Schwartenbeck, and Pezzulo}}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon _0$ reliably detects traps where confident token entropy $H$ remains near chance.}}{6}{figure.caption.12}\protected@file@percent }
-\newlabel{fig:learning_roc}{{3}{6}{Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon _0$ reliably detects traps where confident token entropy $H$ remains near chance}{figure.caption.12}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Sensitivity across $S_{\text  {sweep}}=8$ seeds to verifier FNR (top, $c_{\text  {insp}}=0.16$) and inspection cost (bottom, $\text  {FNR}=25\%$).}}{6}{table.caption.13}\protected@file@percent }
-\newlabel{tab:sensitivity}{{4}{6}{Sensitivity across $S_{\text {sweep}}=8$ seeds to verifier FNR (top, $c_{\text {insp}}=0.16$) and inspection cost (bottom, $\text {FNR}=25\%$)}{table.caption.13}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=15$ seeds.}}{6}{table.caption.14}\protected@file@percent }
-\newlabel{tab:causal_integrity}{{5}{6}{Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=15$ seeds}{table.caption.14}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6}Limitations and Future Work}{6}{section.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{6}{section.7}\protected@file@percent }
 \bibcite{kadavath2022language}{{5}{2022}{{Kadavath et~al.}}{{Kadavath, Conerly, Askell, Henighan, Drain, Perez, Schiefer, Hatfield-Dodds, DasSarma, Tran-Johnson, et~al.}}}
 \bibcite{kocsis2006bandit}{{6}{2006}{{Kocsis and Szepesv{\'a}ri}}{{}}}
 \bibcite{madaan2023self}{{7}{2023}{{Madaan et~al.}}{{Madaan, Tandon, Gupta, Hallinan, Gao, Wiegreffe, Alon, Dziri, Prabhumoye, Yang, et~al.}}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Held-out end-to-end evaluation on \texttt  {google/gemma-4-12B-it} ($N=60$ unseen tasks: 34 traps, 26 easy controls; $c_{\text  {step}}=0.05$, $c_{\text  {insp}}=0.16$; Docker sandbox).}}{8}{table.caption.19}\protected@file@percent }
+\newlabel{tab:hf_eval}{{7}{8}{Held-out end-to-end evaluation on \texttt {google/gemma-4-12B-it} ($N=60$ unseen tasks: 34 traps, 26 easy controls; $c_{\text {step}}=0.05$, $c_{\text {insp}}=0.16$; Docker sandbox)}{table.caption.19}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Live held-out evaluation on \texttt  {google/gemma-4-12B-it}. Left: Step-0 error discrimination from centered final-norm hidden states vs.\ token entropy. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility.}}{8}{figure.caption.20}\protected@file@percent }
+\newlabel{fig:hf_results}{{5}{8}{Live held-out evaluation on \HFModelName . Left: Step-0 error discrimination from centered final-norm hidden states vs.\ token entropy. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility}{figure.caption.20}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{8}{section.7}\protected@file@percent }
 \bibcite{pearl2009causality}{{8}{2009}{{Pearl}}{{}}}
 \bibcite{pearl2018book}{{9}{2018}{{Pearl and Mackenzie}}{{}}}
 \bibcite{potter1963statistical}{{10}{1963}{{Potter and Stern}}{{}}}
@@ -81,9 +94,7 @@
 \bibcite{silver2017mastering}{{15}{2017}{{Silver et~al.}}{{Silver, Hubert, Schrittwieser, Antonoglou, Lai, Guez, Lanctot, Sifre, Kumaran, Graepel, et~al.}}}
 \bibcite{wei2022chain}{{16}{2022}{{Wei et~al.}}{{Wei, Wang, Schuurmans, Bosma, Ichter, Xia, Chi, Le, and Zhou}}}
 \bibcite{yao2023tree}{{17}{2023}{{Yao et~al.}}{{Yao, Yu, Zhao, Shafran, Griffiths, Cao, and Narasimhan}}}
-\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse.}}{7}{figure.caption.15}\protected@file@percent }
-\newlabel{fig:sensitivity_causal}{{4}{7}{Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse}{figure.caption.15}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {A}Hyperparameters and Reproducibility}{8}{appendix.A}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Hyperparameters used across the Metacog architecture and benchmarks.}}{8}{table.caption.17}\protected@file@percent }
-\newlabel{tab:hyperparams}{{6}{8}{Hyperparameters used across the Metacog architecture and benchmarks}{table.caption.17}{}}
-\gdef \@abspage@last{8}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Hyperparameters and Reproducibility}{10}{appendix.A}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Hyperparameters used across the Metacog architecture and benchmarks.}}{10}{table.caption.22}\protected@file@percent }
+\newlabel{tab:hyperparams}{{8}{10}{Hyperparameters used across the Metacog architecture and benchmarks}{table.caption.22}{}}
+\gdef \@abspage@last{10}

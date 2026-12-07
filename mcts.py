@@ -29,9 +29,14 @@ def _legal_from_symbolic(
     return legal or list(full_avail)
 
 
-def build_q_features(z_top: np.ndarray, controls_c: np.ndarray) -> np.ndarray:
+def build_v_features(z_top: np.ndarray, conflict_sig: float, draft_status: float) -> np.ndarray:
+    """Conflict-aware state critic features: top latent + standardized surprise + draft status."""
+    return np.concatenate([z_top, np.array([float(conflict_sig), float(draft_status)], dtype=np.float64)])
+
+
+def build_q_features(z_top: np.ndarray, controls_c: np.ndarray, conflict_sig: Optional[float] = None) -> np.ndarray:
     """12-D joint state+control feature vector for per-action Q-value RLS heads."""
-    recon_tanh = math.tanh(float(controls_c[3]))
+    recon_feat = float(conflict_sig) if conflict_sig is not None else math.tanh(float(controls_c[3]))
     draft_status = float(controls_c[5])
     rep_ratio = float(controls_c[6])
     has_cand = float(controls_c[10]) if len(controls_c) > 10 else 1.0
@@ -43,7 +48,7 @@ def build_q_features(z_top: np.ndarray, controls_c: np.ndarray) -> np.ndarray:
     ) else 0.0
     return np.concatenate([
         z_top,
-        np.array([recon_tanh, draft_status, rep_ratio, has_cand, jev_comp, has_any_tool], dtype=np.float64),
+        np.array([recon_feat, draft_status, rep_ratio, has_cand, jev_comp, has_any_tool], dtype=np.float64),
     ])
 
 
@@ -68,7 +73,9 @@ class MCTSNode:
     has_candidate: bool = True
     inspected: bool = False
     depth_from_root: int = 0
-    cum_cost: float = 0.0
+    conflict_sig: float = 0.0
+    draft_status: float = 0.0
+    step_cost_paid: float = 0.0
 
     def effective_visits(self) -> float:
         return float(self.visits) + self.counterfactual_mass
@@ -84,9 +91,13 @@ class CausalMCTS:
         epistemic_mode: str = "ig", c_uct: float = 1.25, causal_alpha: float = 0.45,
         epistemic_weight: float = 0.35, step_cost: float = 0.05, max_steps: int = 6, seed: int = 42,
         action_rls: Optional[ActionRLS] = None,
+        conflict_rls: Optional[ActionRLS] = None,
     ) -> None:
         self.manifold, self.rls, self.pearl, self.cf_estimator = manifold, rls, pearl, cf_estimator
         self.action_rls = action_rls if action_rls is not None else ActionRLS(len(ALL_ACTIONS), 12)
+        self.conflict_rls = conflict_rls if conflict_rls is not None else ActionRLS(
+            len(ALL_ACTIONS), self.manifold.arch[-1] + 2, initial_variance=1.0, forgetting_factor=0.99,
+        )
         self.epistemic_mode, self.c_uct, self.causal_alpha = epistemic_mode, c_uct, causal_alpha
         self.epistemic_weight, self.step_cost, self.max_steps = epistemic_weight, step_cost, max_steps
         self._has_neural_prior = False
@@ -101,11 +112,13 @@ class CausalMCTS:
         episodes_seen: int = 0,
         all_available_actions: Optional[List[ActionType]] = None,
         root_inspected: bool = False,
+        conflict_sig: float = 0.0,
+        root_draft_status: float = 0.0,
     ) -> Tuple[ActionType, float, Dict[ActionType, Dict[str, Any]]]:
         act_list = list(available_actions) if available_actions else list(ALL_ACTIONS)
         full_avail = list(all_available_actions) if all_available_actions else list(act_list)
         root_w = np.concatenate([root_z, controls_c])
-        q_feat = build_q_features(root_z, controls_c)
+        q_feat = build_q_features(root_z, controls_c, conflict_sig=conflict_sig)
         eff_inspect_cost = self.step_cost if inspect_cost is None else inspect_cost
 
         has_neural_prior = False
@@ -128,7 +141,8 @@ class CausalMCTS:
         self.rng.shuffle(shuffled)
         root = MCTSNode(
             z_top=root_z.copy(), step=cur_step, untaken_actions=shuffled,
-            has_candidate=has_candidate, inspected=root_inspected, depth_from_root=0, cum_cost=0.0,
+            has_candidate=has_candidate, inspected=root_inspected, depth_from_root=0,
+            conflict_sig=float(conflict_sig), draft_status=float(root_draft_status), step_cost_paid=0.0,
         )
 
         for _ in range(iterations):
@@ -143,11 +157,11 @@ class CausalMCTS:
                     eff_inspect_cost,
                     priors if node is root else None,
                 )
-            leaf_ret, rollout_ret = self._simulate(
+            leaf_ret = self._simulate(
                 node, controls_c, q_feat, cur_pred_energy, len(act_list),
                 has_neural_prior, eval_mode, eff_inspect_cost, episodes_seen, full_avail,
             )
-            self._backpropagate(node, leaf_ret, rollout_ret)
+            self._backpropagate(node, leaf_ret)
 
         children_by_act = {ch.action: ch for ch in root.children if ch.action is not None}
         n_act = len(act_list)
@@ -227,6 +241,22 @@ class CausalMCTS:
                 best_score, best_child = score, ch
         return best_child
 
+    def _predict_transition_conflict(self, z_top: np.ndarray, conflict_sig: float, draft_status: float, action: ActionType) -> Tuple[float, float]:
+        if action == ActionType.STOP:
+            return conflict_sig, draft_status
+        v_cur = build_v_features(z_top, conflict_sig, draft_status)
+        if self.conflict_rls.count(int(action)) >= 2:
+            next_conf = float(np.clip(self.conflict_rls.predict(int(action), v_cur).value, -1.5, 1.5))
+        else:
+            next_conf = conflict_sig
+        if action in (ActionType.EXPLOIT, ActionType.EXPLORE, ActionType.CHALLENGE):
+            next_ds = 0.0
+        elif action == ActionType.INSPECT and abs(draft_status) <= 0.1:
+            next_ds = float(-np.clip(conflict_sig, -1.0, 1.0))
+        else:
+            next_ds = draft_status
+        return next_conf, next_ds
+
     def _expand(
         self, node: MCTSNode, root_w: Optional[np.ndarray],
         ladder_cache: Optional[Dict[ActionType, PearlLadderResult]], act_list: List[ActionType],
@@ -241,7 +271,7 @@ class CausalMCTS:
         prior_p = priors.get(action, 1.0 / len(act_list)) if priors is not None else 1.0
         act_cost = inspect_cost if action == ActionType.INSPECT else self.step_cost
         child_depth = node.depth_from_root + 1
-        child_cum_cost = node.cum_cost + (0.90 ** node.depth_from_root) * act_cost
+        child_conflict, child_draft = self._predict_transition_conflict(node.z_top, node.conflict_sig, node.draft_status, action)
 
         if action == ActionType.STOP:
             child = MCTSNode(
@@ -250,7 +280,8 @@ class CausalMCTS:
                 causal_expectation=do_exp, causal_story=story, scm_ready=scm_ready,
                 scm_reason=scm_reason, prior_prob=prior_p,
                 has_candidate=node.has_candidate, inspected=node.inspected,
-                depth_from_root=child_depth, cum_cost=child_cum_cost,
+                depth_from_root=child_depth, conflict_sig=child_conflict,
+                draft_status=child_draft, step_cost_paid=act_cost,
             )
             node.children.append(child)
             return child
@@ -276,7 +307,8 @@ class CausalMCTS:
             causal_expectation=do_exp, causal_story=story, scm_ready=scm_ready,
             scm_reason=scm_reason, prior_prob=prior_p,
             has_candidate=child_has_cand, inspected=child_inspected,
-            depth_from_root=child_depth, cum_cost=child_cum_cost,
+            depth_from_root=child_depth, conflict_sig=child_conflict,
+            draft_status=child_draft, step_cost_paid=act_cost,
         )
         node.children.append(child)
         return child
@@ -286,8 +318,8 @@ class CausalMCTS:
         cur_pred_energy: float, num_legal_acts: int,
         has_neural_prior: bool, eval_mode: bool, inspect_cost: float, episodes_seen: int,
         full_avail: Optional[List[ActionType]] = None,
-    ) -> Tuple[float, float]:
-        s_pred = self.rls.predict(node.z_top)
+    ) -> float:
+        s_pred = self.rls.predict(build_v_features(node.z_top, node.conflict_sig, node.draft_status))
         s_val = s_pred.value if s_pred.ready else 0.0
         at_root = (node.parent is not None and node.parent.parent is None)
         gamma = 0.90
@@ -313,61 +345,68 @@ class CausalMCTS:
             if at_root:
                 pred_e_pen = 0.0 if is_last_step else (0.10 * min(cur_pred_energy, 3.0))
                 stop_cost = 0.0 if (q_ready_eff or is_last_step) else self.step_cost
-                val = (w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost)) if q_ready_eff else (s_val - stop_cost - pred_e_pen)
-                return val, val
-            leaf_ret = s_val - (0.0 if is_last_step else self.step_cost)
-        else:
-            epistemic_bonus = 0.0
-            if not eval_mode and node.action is not None and ACTION_SPECS[node.action].epistemic:
-                if self.epistemic_mode == "rls_scale":
-                    epistemic_bonus = self.epistemic_weight * (q_pred.scale if q_pred.ready else 0.15)
-                elif self.epistemic_mode == "ig":
-                    ig_th = 0.45 * math.tanh((q_pred.ig_theta if at_root else s_pred.ig_theta) / 2.0)
-                    state_ig_decay = 1.0 / (1.0 + 0.10 * max(0, episodes_seen))
-                    ig_s_scale = max(6.0, 0.35 * float(self.manifold.arch[0]))
-                    epistemic_bonus = self.epistemic_weight * (
-                        ig_th + state_ig_decay * 0.25 * math.tanh(self.manifold.laplace_state_ig(node.z_top) / ig_s_scale)
-                    )
+                return (w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost)) if q_ready_eff else (s_val - stop_cost - pred_e_pen)
+            return s_val - (0.0 if is_last_step else self.step_cost)
 
-            s_cur = s_val
-            if not node.is_terminal:
-                lookahead_acts = _legal_from_symbolic(
-                    full_avail if full_avail is not None else list(ALL_ACTIONS),
-                    node.has_candidate, node.inspected, node.step, self.max_steps, last_action=node.action,
+        epistemic_bonus = 0.0
+        if not eval_mode and node.action is not None and ACTION_SPECS[node.action].epistemic:
+            if self.epistemic_mode == "rls_scale":
+                epistemic_bonus = self.epistemic_weight * (q_pred.scale if q_pred.ready else 0.15)
+            elif self.epistemic_mode == "ig":
+                ig_th = 0.45 * math.tanh((q_pred.ig_theta if at_root else s_pred.ig_theta) / 2.0)
+                state_ig_decay = 1.0 / (1.0 + 0.10 * max(0, episodes_seen))
+                ig_s_scale = max(6.0, 0.35 * float(self.manifold.arch[0]))
+                epistemic_bonus = self.epistemic_weight * (
+                    ig_th + state_ig_decay * 0.25 * math.tanh(self.manifold.laplace_state_ig(node.z_top) / ig_s_scale)
                 )
-                best_future = s_cur
-                for a in lookahead_acts:
-                    if a == ActionType.STOP:
-                        cand = s_cur - (0.0 if node.step >= self.max_steps - 1 else self.step_cost)
+
+        s_cur = s_val
+        if not node.is_terminal:
+            lookahead_acts = _legal_from_symbolic(
+                full_avail if full_avail is not None else list(ALL_ACTIONS),
+                node.has_candidate, node.inspected, node.step, self.max_steps, last_action=node.action,
+            )
+            best_future = s_cur
+            for a in lookahead_acts:
+                if a == ActionType.STOP:
+                    cand = s_cur - (0.0 if node.step >= self.max_steps - 1 else self.step_cost)
+                else:
+                    c_cost = inspect_cost if a == ActionType.INSPECT else self.step_cost
+                    if s_pred.ready:
+                        next_z = self.manifold.predict_next_top(node.z_top, int(a), encode_action_vec(a))
+                        next_conf, next_ds = self._predict_transition_conflict(node.z_top, node.conflict_sig, node.draft_status, a)
+                        next_v = self.rls.predict(build_v_features(next_z, next_conf, next_ds)).value
                     else:
-                        c_cost = inspect_cost if a == ActionType.INSPECT else self.step_cost
-                        next_v = self.rls.predict(self.manifold.predict_next_top(node.z_top, int(a), encode_action_vec(a))).value if s_pred.ready else 0.0
-                        cand = gamma * next_v - c_cost
-                    if cand > best_future:
-                        best_future = cand
-                s_cur = 0.5 * s_cur + 0.5 * best_future
-            s_leaf = gamma * s_cur - act_cost
+                        next_v = 0.0
+                    cand = gamma * next_v - c_cost
+                if cand > best_future:
+                    best_future = cand
+            s_cur = 0.5 * s_cur + 0.5 * best_future
+        s_leaf = gamma * s_cur - act_cost
 
-            if at_root:
-                base_ret = (w_q * q_clamped + (1.0 - w_q) * s_leaf) if q_ready_eff else s_leaf
-                val = base_ret + epistemic_bonus
-                return val, val
-            leaf_ret = s_leaf + epistemic_bonus
+        if at_root:
+            base_ret = (w_q * q_clamped + (1.0 - w_q) * s_leaf) if q_ready_eff else s_leaf
+            return base_ret + epistemic_bonus
+        return s_leaf + epistemic_bonus
 
-        if not at_root and node.parent is not None:
-            rollout_ret = -node.parent.cum_cost + (gamma ** max(0, node.depth_from_root - 1)) * leaf_ret
-            return leaf_ret, rollout_ret
-        return leaf_ret, leaf_ret
-
-    def _backpropagate(self, leaf: MCTSNode, leaf_ret: float, rollout_ret: float) -> None:
-        curr: Optional[MCTSNode] = leaf
+    def _backpropagate(self, leaf: MCTSNode, leaf_ret: float) -> None:
+        gamma = 0.90
         from_deeper = leaf.depth_from_root >= 2
+        curr: Optional[MCTSNode] = leaf
+        ret = leaf_ret
         while curr is not None:
             curr.visits += 1
-            if curr.depth_from_root >= 2:
-                curr.total_reward += leaf_ret
-            elif curr.depth_from_root == 1 and from_deeper and curr.root_q_val is not None:
-                curr.total_reward += 0.60 * curr.root_q_val + 0.40 * rollout_ret
+            if curr is leaf:
+                curr.total_reward += ret
+            elif curr.depth_from_root >= 2:
+                ret = -curr.step_cost_paid + gamma * ret
+                curr.total_reward += ret
+            elif curr.depth_from_root == 1:
+                ret = -curr.step_cost_paid + gamma * ret
+                if from_deeper and curr.root_q_val is not None:
+                    curr.total_reward += 0.60 * curr.root_q_val + 0.40 * ret
+                else:
+                    curr.total_reward += ret
             else:
-                curr.total_reward += rollout_ret
+                curr.total_reward += ret
             curr = curr.parent

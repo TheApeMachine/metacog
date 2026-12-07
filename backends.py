@@ -493,7 +493,7 @@ class TransformersLLMBackend:
         low = prompt.lower()
         if "final:" in low:
             return "numeric"
-        if "```python" in low or "def " in low or "python function" in low:
+        if "```python" in low or "def " in low or "python function" in low or "python class" in low or "class " in low:
             if chat_mode and any(low.strip().startswith(p) for p in ("explain ", "what is ", "what does ", "how does ", "why ")):
                 return "general"
             return "code"
@@ -563,6 +563,7 @@ class TransformersLLMBackend:
     def reset_episode(
         self, prompt: str, verifier_fn: Optional[Callable[[str], Tuple[float, str]]] = None,
         grade_fn: Optional[Callable[[str, str], bool]] = None, chat_mode: bool = False,
+        init_temperature: float = 0.0, direct_step0: bool = False,
     ) -> StepOutcome:
         if verifier_fn is not None:
             self.verifier_fn = verifier_fn
@@ -602,8 +603,17 @@ class TransformersLLMBackend:
             out.meta["unified_start"] = True
             return out
 
-        user_msg = self.prompts.render("initial_draft.task", task_prompt=self.task_prompt, format_hint=self._format_hint())
-        out = self._generate_and_measure(user_msg, temperature=0.35, update_draft=True, action_label="init")
+        if direct_step0 and self.task_kind == "numeric":
+            out = self._generate_and_measure(
+                self.task_prompt, temperature=init_temperature, update_draft=True,
+                max_tokens_override=20, action_label="init",
+                assistant_prefix="FINAL: ",
+                system_override="Answer the problem directly with ONLY a single number after FINAL: and nothing else.",
+            )
+        else:
+            user_msg = self.prompts.render("initial_draft.task", task_prompt=self.task_prompt, format_hint=self._format_hint())
+            max_ov = 320 if direct_step0 else None
+            out = self._generate_and_measure(user_msg, temperature=init_temperature, update_draft=True, max_tokens_override=max_ov, action_label="init")
         if self._h_prev is not None and self._h_prompt is None:
             self._h_prompt = self._h_prev.copy()
         return out
@@ -1018,19 +1028,32 @@ class TransformersLLMBackend:
             obs_ent, obs_surp, obs_margin = self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin
         jev_comp = float(self.jev.last_composite) if (self.jev is not None and self.jev.last_composite is not None) else 0.0
         obs, has_web, has_ws, has_mem = self._build_obs(obs_ent, obs_surp, obs_margin, self.last_rep_ratio, verifier_signal, is_ext, has_cand, last_hidden)
+        norm_h = float(np.linalg.norm(last_hidden))
+        h_unit = (last_hidden / norm_h) if norm_h > 1e-9 else np.zeros_like(last_hidden)
         return StepOutcome(
             obs, obs_ent, obs_surp, obs_margin, verifier_signal,
             self.draft_status, self.last_rep_ratio, is_ext, has_cand, text, has_web_evidence=has_web, has_workspace=has_ws,
             has_memory_evidence=has_mem, jev_composite=jev_comp,
-            meta={"prefill_ent": prefill_ent, "prefill_margin": prefill_margin, "hit_token_limit": False},
+            meta={"prefill_ent": prefill_ent, "prefill_margin": prefill_margin, "hit_token_limit": False, "hidden_state": h_unit},
         )
 
     def _generate_and_measure(
         self, user_content: str, temperature: float, update_draft: bool = True,
         max_tokens_override: Optional[int] = None, repetition_penalty: float = 1.0,
         top_p: float = 0.92, action_label: str = "gen",
+        assistant_prefix: str = "", system_override: Optional[str] = None,
     ) -> StepOutcome:
-        inputs = self.tokenizer([self._build_chat_prompt(user_content)], return_tensors="pt").to(self.device)
+        if system_override is not None:
+            msgs = [{"role": "system", "content": system_override}, {"role": "user", "content": user_content}]
+            if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
+                prompt_str = self.tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
+            else:
+                prompt_str = f"{system_override}\n\n{user_content}\n\nResponse:"
+        else:
+            prompt_str = self._build_chat_prompt(user_content)
+        if assistant_prefix:
+            prompt_str += assistant_prefix
+        inputs = self.tokenizer([prompt_str], return_tensors="pt").to(self.device)
         input_len = inputs["input_ids"].shape[1]
         max_tok = max_tokens_override or self.max_new_tokens
         do_sample = temperature > 0.15
@@ -1139,7 +1162,8 @@ class TransformersLLMBackend:
         new_ids = gen.sequences[0, input_len:]
         last_tok = int(new_ids[-1].item()) if len(new_ids) > 0 else -1
         hit_limit = (len(new_ids) >= max_tok) and (last_tok not in self.eos_ids)
-        text = self.tokenizer.decode(new_ids, skip_special_tokens=True).strip()
+        raw_text = self.tokenizer.decode(new_ids, skip_special_tokens=True).strip()
+        text = f"{assistant_prefix}{raw_text}".strip() if assistant_prefix else raw_text
 
         mean_ent, mean_surp, mean_margin = logit_proc.finalize(last_tok if len(new_ids) > 0 else None)
         if hidden_state_acc["sum"] is None or hidden_state_acc["count"] <= 0:
@@ -1157,4 +1181,6 @@ class TransformersLLMBackend:
         has_cand = self._has_candidate(self.current_draft)
         jev_comp = float(self.jev.last_composite) if (self.jev is not None and self.jev.last_composite is not None) else 0.0
         obs, has_web, has_ws, has_mem = self._build_obs(mean_ent, mean_surp, mean_margin, rep_ratio, 0.0, False, has_cand, last_hidden)
-        return StepOutcome(obs, mean_ent, mean_surp, mean_margin, 0.0, self.draft_status, rep_ratio, False, has_cand, text, has_web_evidence=has_web, has_workspace=has_ws, has_memory_evidence=has_mem, jev_composite=jev_comp, meta={"hit_token_limit": hit_limit})
+        norm_h = float(np.linalg.norm(last_hidden))
+        h_unit = (last_hidden / norm_h) if norm_h > 1e-9 else np.zeros_like(last_hidden)
+        return StepOutcome(obs, mean_ent, mean_surp, mean_margin, 0.0, self.draft_status, rep_ratio, False, has_cand, text, has_web_evidence=has_web, has_workspace=has_ws, has_memory_evidence=has_mem, jev_composite=jev_comp, meta={"hit_token_limit": hit_limit, "num_tokens": int(len(new_ids)), "hidden_state": h_unit})
