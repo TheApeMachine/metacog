@@ -64,7 +64,8 @@ Judea Pearl and Dana Mackenzie.
 \bibitem[Potter and Stern(1963)]{potter1963statistical}
 James~E. Potter and Robert~G. Stern.
 \newblock Statistical filtering of space navigation measurements.
-\newblock \emph{AIAA Guidance and Control Conference}, 1963.
+\newblock In \emph{Proceedings of the AIAA Guidance and Control Conference},
+  1963.
 
 \bibitem[Rao and Ballard(1999)]{rao1999predictive}
 Rajesh P.~N. Rao and Dana~H. Ballard.
@@ -83,8 +84,8 @@ James~M. Robins, Andrea Rotnitzky, and Lue~Ping Zhao.
 Ross~D. Shachter.
 \newblock Bayes-ball: The rational pastime (for determining irrelevance and
   requisite information in belief networks and influence diagrams).
-\newblock \emph{Uncertainty in Artificial Intelligence (UAI)}, pages 480--487,
-  1998.
+\newblock In \emph{Proceedings of the Fourteenth Conference on Uncertainty in
+  Artificial Intelligence (UAI)}, pages 480--487, 1998.
 
 \bibitem[Shinn et~al.(2023)Shinn, Cassano, Gopinath, Narasimhan, and
   Yao]{shinn2023reflexion}

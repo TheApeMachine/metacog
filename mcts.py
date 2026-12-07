@@ -143,11 +143,11 @@ class CausalMCTS:
                     eff_inspect_cost,
                     priors if node is root else None,
                 )
-            val = self._simulate(
+            leaf_ret, rollout_ret = self._simulate(
                 node, controls_c, q_feat, cur_pred_energy, len(act_list),
-                has_neural_prior, eval_mode, eff_inspect_cost, episodes_seen,
+                has_neural_prior, eval_mode, eff_inspect_cost, episodes_seen, full_avail,
             )
-            self._backpropagate(node, val)
+            self._backpropagate(node, leaf_ret, rollout_ret)
 
         children_by_act = {ch.action: ch for ch in root.children if ch.action is not None}
         n_act = len(act_list)
@@ -285,10 +285,12 @@ class CausalMCTS:
         self, node: MCTSNode, controls_c: np.ndarray, q_feat: np.ndarray,
         cur_pred_energy: float, num_legal_acts: int,
         has_neural_prior: bool, eval_mode: bool, inspect_cost: float, episodes_seen: int,
-    ) -> float:
+        full_avail: Optional[List[ActionType]] = None,
+    ) -> Tuple[float, float]:
         s_pred = self.rls.predict(node.z_top)
         s_val = s_pred.value if s_pred.ready else 0.0
         at_root = (node.parent is not None and node.parent.parent is None)
+        gamma = 0.90
 
         if at_root and node.action is not None:
             q_pred = self.action_rls.predict(int(node.action), q_feat)
@@ -308,13 +310,12 @@ class CausalMCTS:
 
         if node.action == ActionType.STOP:
             is_last_step = node.step >= self.max_steps
-            pred_e_pen = 0.0 if is_last_step else (0.10 * min(cur_pred_energy, 3.0))
             if at_root:
+                pred_e_pen = 0.0 if is_last_step else (0.10 * min(cur_pred_energy, 3.0))
                 stop_cost = 0.0 if (q_ready_eff or is_last_step) else self.step_cost
-                if q_ready_eff:
-                    return w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost)
-                return s_val - stop_cost - pred_e_pen
-            leaf_ret = s_val - pred_e_pen
+                val = (w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost)) if q_ready_eff else (s_val - stop_cost - pred_e_pen)
+                return val, val
+            leaf_ret = s_val - (0.0 if is_last_step else self.step_cost)
         else:
             epistemic_bonus = 0.0
             if not eval_mode and node.action is not None and ACTION_SPECS[node.action].epistemic:
@@ -330,40 +331,43 @@ class CausalMCTS:
 
             s_cur = s_val
             if not node.is_terminal:
+                lookahead_acts = _legal_from_symbolic(
+                    full_avail if full_avail is not None else list(ALL_ACTIONS),
+                    node.has_candidate, node.inspected, node.step, self.max_steps, last_action=node.action,
+                )
                 best_future = s_cur
-                for a in (ActionType.EXPLOIT, ActionType.INSPECT, ActionType.STOP):
+                for a in lookahead_acts:
                     if a == ActionType.STOP:
-                        cand = s_cur
+                        cand = s_cur - (0.0 if node.step >= self.max_steps - 1 else self.step_cost)
                     else:
                         c_cost = inspect_cost if a == ActionType.INSPECT else self.step_cost
-                        cand = (self.rls.predict(self.manifold.predict_next_top(node.z_top, int(a), encode_action_vec(a))).value if s_pred.ready else 0.0) - c_cost
+                        next_v = self.rls.predict(self.manifold.predict_next_top(node.z_top, int(a), encode_action_vec(a))).value if s_pred.ready else 0.0
+                        cand = gamma * next_v - c_cost
                     if cand > best_future:
                         best_future = cand
                 s_cur = 0.5 * s_cur + 0.5 * best_future
-            s_leaf = s_cur - act_cost
+            s_leaf = gamma * s_cur - act_cost
 
             if at_root:
                 base_ret = (w_q * q_clamped + (1.0 - w_q) * s_leaf) if q_ready_eff else s_leaf
-                leaf_ret = base_ret + epistemic_bonus
-            else:
-                leaf_ret = s_leaf + epistemic_bonus
+                val = base_ret + epistemic_bonus
+                return val, val
+            leaf_ret = s_leaf + epistemic_bonus
 
         if not at_root and node.parent is not None:
-            anc = node
-            depth = 0
-            while anc.parent is not None and anc.parent.parent is not None:
-                anc = anc.parent
-                depth += 1
-            if anc.parent is not None and anc.parent.parent is None:
-                rollout_ret = -node.parent.cum_cost + (0.90 ** depth) * leaf_ret
-                if anc.root_q_val is not None:
-                    return 0.60 * anc.root_q_val + 0.40 * rollout_ret
-                return rollout_ret
-        return leaf_ret
+            rollout_ret = -node.parent.cum_cost + (gamma ** max(0, node.depth_from_root - 1)) * leaf_ret
+            return leaf_ret, rollout_ret
+        return leaf_ret, leaf_ret
 
-    def _backpropagate(self, leaf: MCTSNode, value: float) -> None:
+    def _backpropagate(self, leaf: MCTSNode, leaf_ret: float, rollout_ret: float) -> None:
         curr: Optional[MCTSNode] = leaf
+        from_deeper = leaf.depth_from_root >= 2
         while curr is not None:
             curr.visits += 1
-            curr.total_reward += value
+            if curr.depth_from_root >= 2:
+                curr.total_reward += leaf_ret
+            elif curr.depth_from_root == 1 and from_deeper and curr.root_q_val is not None:
+                curr.total_reward += 0.60 * curr.root_q_val + 0.40 * rollout_ret
+            else:
+                curr.total_reward += rollout_ret
             curr = curr.parent

@@ -36,7 +36,16 @@ class RLS:
         lam = self.forgetting_factor
         root_lam = math.sqrt(lam)
         gamma = 1.0 / (alpha + root_lam * math.sqrt(alpha))
-        self.root = (1.0 if lam == 1.0 else 1.0 / root_lam) * (self.root - gamma * alpha * np.outer(gain, factor))
+        s_upd = self.root - gamma * alpha * np.outer(gain, factor)
+        if lam < 1.0:
+            # Exact closed-form square-root prior-precision reversion:
+            # Sigma_next^{-1} = lam * Sigma_post^{-1} + (1 - lam) * v0^{-1} * I
+            u, s, _ = np.linalg.svd(s_upd, full_matrices=False)
+            v0 = max(1e-9, self.initial_variance)
+            s_next = s / np.sqrt(lam + (1.0 - lam) * (s * s) / v0)
+            self.root = u * s_next[None, :]
+        else:
+            self.root = s_upd
         if not (np.all(np.isfinite(self.beta)) and np.all(np.isfinite(self.root))):
             self.reset()
             return 0.0

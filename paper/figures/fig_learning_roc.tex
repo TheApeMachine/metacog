@@ -40,11 +40,11 @@
     grid=both, grid style={dashed, gray!25},
 ]
 \addplot[blue!75!black, very thick] table[x=fpr, y=tpr_recon]{data/roc_curves.dat};
+\addplot[purple!75!black, thick, dashdotted] table[x=fpr, y=tpr_ungated]{data/roc_curves.dat};
 \addplot[teal!75!black, thick] table[x=fpr, y=tpr_gene]{data/roc_curves.dat};
 \addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/roc_curves.dat};
-\addplot[purple!70!black, thick, dotted] table[x=fpr, y=tpr_margin]{data/roc_curves.dat};
 \addplot[gray!70, thin, densely dotted, domain=0:1] {x};
-\legend{PC $\varepsilon_0$, Gen. Energy $\mathcal{F}$, Token Entropy $H$, $1-\Delta p$, Chance}
+\legend{PC $\varepsilon_0$ (Gated), PC $\varepsilon_0$ (Ungated), Gen. Energy $\mathcal{F}$, Token Entropy $H$, Chance}
 \end{axis}
 \end{tikzpicture}
 \caption{Pooled ROC curves for Step-0 deceptive-trap detection.}

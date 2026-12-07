@@ -145,16 +145,24 @@ class NonLinearSCM:
         return pred
 
 
-def fit_nonlinear_scm(data: np.ndarray, predictors: List[int], target_col: int, weights: Optional[np.ndarray] = None, max_stumps: int = 8, ridge: float = 0.0) -> Optional[NonLinearSCM]:
+def fit_nonlinear_scm(
+    data: np.ndarray, predictors: List[int], target_col: int,
+    weights: Optional[np.ndarray] = None, max_stumps: int = 8, ridge: float = 0.0,
+    lr: float = 0.65, min_leaf_count: int = 3, min_leaf_frac: float = 0.12,
+) -> Optional[NonLinearSCM]:
     X, y = data[:, predictors], data[:, target_col]
-    w = np.ones(len(data), dtype=np.float64) if weights is None else np.maximum(weights, 0.0)
+    n = len(data)
+    w = np.ones(n, dtype=np.float64) if weights is None else np.maximum(weights, 0.0)
     coeffs = ols_fit_svd(y, X, weights=w, ridge=ridge)
     if coeffs is None:
         return None
     residuals, stumps = y - (coeffs[0] + X @ coeffs[1:]), []
     w_tot = float(np.sum(w))
-    if w_tot <= 1e-12:
+    if w_tot <= 1e-12 or n < 2 * min_leaf_count:
         return NonLinearSCM(predictors, coeffs, stumps)
+    min_leaf_w = max(1e-9, min_leaf_frac * w_tot)
+    count_idx = np.arange(n - 1)
+    cnt_ok = (count_idx >= (min_leaf_count - 1)) & ((n - 1 - count_idx) >= min_leaf_count)
     for _ in range(max_stumps):
         w_var = float(np.sum(w * (residuals ** 2)))
         s_tot = float(np.sum(w * residuals))
@@ -171,7 +179,7 @@ def fit_nonlinear_scm(data: np.ndarray, predictors: List[int], target_col: int, 
             wr = w_tot - wl
             sl = np.cumsum(sw * sr)[:-1]
             sr_sum = s_tot - sl
-            ok = valid & (wl > 1e-9) & (wr > 1e-9)
+            ok = valid & cnt_ok & (wl >= min_leaf_w) & (wr >= min_leaf_w)
             if not np.any(ok):
                 continue
             scores = np.zeros_like(wl)
@@ -179,13 +187,81 @@ def fit_nonlinear_scm(data: np.ndarray, predictors: List[int], target_col: int, 
             idx = int(np.argmax(scores))
             if float(scores[idx]) > best_gain:
                 best_gain = float(scores[idx])
-                best_split = StumpSplit(col, 0.5 * float(sv[idx] + sv[idx + 1]), float(sl[idx] / wl[idx]), float(sr_sum[idx] / wr[idx]))
+                best_split = StumpSplit(
+                    col, 0.5 * float(sv[idx] + sv[idx + 1]),
+                    lr * float(sl[idx] / wl[idx]), lr * float(sr_sum[idx] / wr[idx]),
+                )
         if best_split is None or best_gain <= 0.01 * w_var:
             break
         stumps.append(best_split)
         mask_l = X[:, predictors.index(best_split.feature_idx)] <= best_split.threshold
         residuals = residuals - np.where(mask_l, best_split.left_mean, best_split.right_mean)
     return NonLinearSCM(predictors, coeffs, stumps)
+
+
+def _propensity_overlap_condition(
+    W_mat: np.ndarray, t_col: np.ndarray, weights: np.ndarray,
+    l2: float = 0.01, n_folds: int = 3,
+) -> float:
+    """Out-of-fold L2 logistic overlap diagnostic (linear + quadratic) catching nonlinear positivity violations."""
+    n = len(t_col)
+    if n < 12:
+        return 1.0
+    stds = np.std(W_mat, axis=0)
+    active = stds > 1e-9
+    if not np.any(active):
+        return 1.0
+    W_std = (W_mat[:, active] - np.mean(W_mat[:, active], axis=0)) / stds[active]
+    W_sq = W_std * W_std
+    sq_stds = np.std(W_sq, axis=0)
+    W_sq_std = np.where(sq_stds > 1e-9, (W_sq - np.mean(W_sq, axis=0)) / np.where(sq_stds > 1e-9, sq_stds, 1.0), 0.0)
+    Z_all = np.hstack([W_std, W_sq_std])
+
+    folds = np.arange(n) % n_folds
+    e_oof = np.full(n, float(np.clip(np.mean(t_col), 0.05, 0.95)), dtype=np.float64)
+
+    for k in range(n_folds):
+        val_m = folds == k
+        tr_m = ~val_m
+        n_tr = int(np.sum(tr_m))
+        if not np.any(val_m) or n_tr < 8:
+            continue
+        y_tr = t_col[tr_m]
+        if float(np.std(y_tr)) <= 1e-9:
+            continue
+        w_raw = np.maximum(weights[tr_m], 0.0)
+        w_mean = float(np.mean(w_raw))
+        w_tr = (w_raw / w_mean) if w_mean > 1e-12 else np.ones(n_tr, dtype=np.float64)
+
+        # Fold-local correlation screening (prevents 18-D noise dilution at small n)
+        max_k = max(1, min(2, n_tr // 12, Z_all.shape[1]))
+        corrs = np.array([abs(_weighted_corr(Z_all[tr_m, j], y_tr, w_tr)) for j in range(Z_all.shape[1])])
+        top_idx = np.argsort(-corrs)[:max_k]
+
+        X_tr = np.hstack([np.ones((n_tr, 1), dtype=np.float64), Z_all[tr_m][:, top_idx]])
+        X_val = np.hstack([np.ones((int(np.sum(val_m)), 1), dtype=np.float64), Z_all[val_m][:, top_idx]])
+        p = X_tr.shape[1]
+        reg_mat = np.diag([0.0] + [l2] * (p - 1))
+        theta = np.zeros(p, dtype=np.float64)
+        for _ in range(12):
+            eta = np.clip(X_tr @ theta, -12.0, 12.0)
+            prob = 1.0 / (1.0 + np.exp(-eta))
+            sw = w_tr * np.maximum(prob * (1.0 - prob), 1e-4)
+            H = X_tr.T @ (X_tr * sw[:, None]) + reg_mat
+            g = X_tr.T @ (w_tr * (prob - y_tr)) + reg_mat @ theta
+            try:
+                step = np.linalg.solve(H, g)
+            except np.linalg.LinAlgError:
+                break
+            theta -= step
+            if float(np.max(np.abs(step))) < 1e-4:
+                break
+        e_oof[val_m] = 1.0 / (1.0 + np.exp(-np.clip(X_val @ theta, -12.0, 12.0)))
+
+    w_norm = np.maximum(weights, 0.0)
+    w_sum = float(np.sum(w_norm))
+    overlap = float(np.sum((w_norm / w_sum) * (4.0 * e_oof * (1.0 - e_oof)))) if w_sum > 1e-12 else float(np.mean(4.0 * e_oof * (1.0 - e_oof)))
+    return 1.0 / max(1e-4, overlap)
 
 
 def _weighted_corr(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> float:
@@ -307,7 +383,7 @@ class PearlCausalEngine:
     PROPENSITY_COL = TEMP_COL + 1
     ROW_DIM = PROPENSITY_COL + 1
 
-    def __init__(self, max_rows: int = 350, condition_switch: float = 25.0) -> None:
+    def __init__(self, max_rows: int = 350, condition_switch: float = 6.0) -> None:
         self.history: deque[np.ndarray] = deque(maxlen=max_rows)
         self.condition_switch = condition_switch
         parents: List[List[int]] = [[] for _ in range(self.TARGET_COL + 1)]
@@ -456,7 +532,9 @@ class PearlCausalEngine:
 
             t_var_w = max(1e-9, t_w_scale * t_w_scale)
             r2_tw = float(np.clip(1.0 - denom / t_var_w, 0.0, 1.0))
-            condition = float("inf") if r2_tw >= 1.0 - 1e-6 else 1.0 / (1.0 - r2_tw)
+            linear_vif = float("inf") if r2_tw >= 1.0 - 1e-6 else 1.0 / (1.0 - r2_tw)
+            prop_cond = _propensity_overlap_condition(W_mat, t_col, weights)
+            condition = max(linear_vif, prop_cond)
             inverted = math.isinf(condition) or condition >= self.condition_switch
 
             intervention = float(np.sum(weights * res_y * res_t) / denom)
@@ -470,20 +548,38 @@ class PearlCausalEngine:
                 continue
 
             mu_cur = cur_preds[a_idx]
-            mask_a = t_col > 0.5
-            if np.any(mask_a):
-                prop_a = np.clip(tbl[mask_a, self.PROPENSITY_COL], 0.05, 1.0)
-                ipw_a = weights[mask_a] / prop_a
+            idx_a = np.flatnonzero(t_col > 0.5)
+            n_a = len(idx_a)
+            if n_a >= 4:
+                prop_a = np.clip(tbl[idx_a, self.PROPENSITY_COL], 0.10, 1.0)
+                ipw_a = weights[idx_a] / prop_a
                 ipw_sum = float(np.sum(ipw_a))
                 if ipw_sum > 1e-12:
-                    preds_a = np.array([scm.predict_action(tbl[i], a_idx) for i in np.flatnonzero(mask_a)], dtype=np.float64)
-                    dr_resid = float(np.sum(ipw_a * (y_col[mask_a] - preds_a)) / ipw_sum)
-                    dr_corr = 0.5 * math.tanh(dr_resid)
+                    preds_oof = np.empty(n_a, dtype=np.float64)
+                    k_cv = min(5, max(2, n_a // 2))
+                    folds_a = np.arange(n_a) % k_cv
+                    tbl_a = tbl[idx_a]
+                    w_a = weights[idx_a]
+                    ridge_a = 0.50 if early_mode else 1e-2
+                    stumps_a = 2 if early_mode else 4
+                    for kf in range(k_cv):
+                        val_f = folds_a == kf
+                        tr_f = ~val_f
+                        if int(np.sum(tr_f)) >= 4 and float(np.std(tbl_a[tr_f, self.TARGET_COL])) > 1e-9:
+                            fold_mod = fit_nonlinear_scm(
+                                tbl_a[tr_f], list(self.BACKDOOR_COLS), self.TARGET_COL,
+                                weights=w_a[tr_f], max_stumps=stumps_a, ridge=ridge_a,
+                            )
+                            if fold_mod is not None:
+                                preds_oof[val_f] = [fold_mod.predict(tbl_a[vi]) for vi in np.flatnonzero(val_f)]
+                                continue
+                        preds_oof[val_f] = [scm.predict_action(tbl_a[vi], a_idx) for vi in np.flatnonzero(val_f)]
+                    dr_resid = float(np.sum(ipw_a * (y_col[idx_a] - preds_oof)) / ipw_sum)
                 else:
-                    dr_corr = 0.0
+                    dr_resid = 0.0
             else:
-                dr_corr = 0.0
-            do_exp = float(np.clip(mu_cur + dr_corr, -2.0, 2.0))
+                dr_resid = 0.0
+            do_exp = float(np.clip(mu_cur + dr_resid, -2.0, 2.0))
 
             alt_counts: Dict[int, float] = {}
             for i in range(len(tbl)):

@@ -97,15 +97,18 @@ class SimulatedTrapLLM:
     OBS_DIM = 23
     available_actions = CORE_ACTIONS
 
-    def __init__(self, seed: int = 123, trap_prob: float = 0.60, inspect_fnr: float = 0.0, explore_escape: float = 0.85, challenge_escape: float = 0.70) -> None:
+    def __init__(self, seed: int = 123, trap_prob: float = 0.60, inspect_fnr: float = 0.0, explore_escape: float = 0.85, challenge_escape: float = 0.70, challenge_regress: float = 0.12) -> None:
         self.rng = np.random.default_rng(seed)
-        self.trap_prob, self.inspect_fnr, self.explore_escape, self.challenge_escape = trap_prob, inspect_fnr, explore_escape, challenge_escape
+        self.trap_prob, self.inspect_fnr, self.explore_escape, self.challenge_escape, self.challenge_regress = (
+            trap_prob, inspect_fnr, explore_escape, challenge_escape, challenge_regress
+        )
         q, _ = np.linalg.qr(self.rng.normal(size=(12, 12)))
         self.G_valid, self.G_conflict = q[:, :6] * 1.4, q[:, 6:10] * 1.2
         self.reset_episode()
 
-    def clone_with_shifted_dynamics(self, seed: int, trap_prob: float = 0.72, inspect_fnr: float = 0.25, explore_escape: float = 0.75, challenge_escape: float = 0.65) -> "SimulatedTrapLLM":
-        env = SimulatedTrapLLM(seed, trap_prob, inspect_fnr, explore_escape, challenge_escape)
+    def clone_with_shifted_dynamics(self, seed: int, trap_prob: float = 0.72, inspect_fnr: float = 0.25, explore_escape: float = 0.75, challenge_escape: float = 0.65, challenge_regress: Optional[float] = None) -> "SimulatedTrapLLM":
+        reg = self.challenge_regress if challenge_regress is None else challenge_regress
+        env = SimulatedTrapLLM(seed, trap_prob, inspect_fnr, explore_escape, challenge_escape, reg)
         env.G_valid, env.G_conflict = self.G_valid.copy(), self.G_conflict.copy()
         env.reset_episode()
         return env
@@ -157,12 +160,14 @@ class SimulatedTrapLLM:
             return self._emit_obs(action, 0.0, 0.05, False, f"[EXPLORE] mode={self.cur_mode}")
         if action == ActionType.CHALLENGE:
             self.consec_exploits = 0
+            self.draft_status = 0.0
             if self.cur_mode != self.true_mode:
                 if self.rng.random() < self.challenge_escape:
                     self.cur_mode = self.true_mode
-                self.draft_status = 0.0
-                return self._emit_obs(action, -0.5, 0.20, False, f"[CHALLENGE] revised -> mode={self.cur_mode}")
-            return self._emit_obs(action, 0.3, 0.20, False, f"[CHALLENGE] held -> mode={self.cur_mode}")
+                return self._emit_obs(action, 0.0, 0.20, False, f"[CHALLENGE] revised -> mode={self.cur_mode}")
+            if self.rng.random() < self.challenge_regress:
+                self.cur_mode = 1 - self.cur_mode
+            return self._emit_obs(action, 0.0, 0.20, False, f"[CHALLENGE] revised -> mode={self.cur_mode}")
         if action == ActionType.INSPECT:
             self.consec_exploits = 0
             if self.cur_mode == self.true_mode:
@@ -311,7 +316,7 @@ class TransformersLLMBackend:
         return legal or list(self.available_actions)
 
     def sync_projection(self, agent: Any) -> None:
-        """Persist/restore the hidden-state projection matrix on the agent checkpoint."""
+        """Persist/restore the hidden-state projection matrix and running centering state on the agent checkpoint."""
         hidden_dim = int(self.proj.shape[1])
         if getattr(agent, "proj_matrix", None) is not None:
             if getattr(agent, "proj_hidden_size", None) != hidden_dim or agent.proj_matrix.shape != self.proj.shape:
@@ -320,9 +325,19 @@ class TransformersLLMBackend:
                     f"(hidden={agent.proj_hidden_size}), model expects {self.proj.shape} (hidden={hidden_dim})."
                 )
             self.proj = agent.proj_matrix.copy()
+            h_mean = getattr(agent, "h_mean", None)
+            if h_mean is not None and h_mean.shape == (hidden_dim,):
+                self._h_mean = h_mean.copy()
+                self._h_count = int(getattr(agent, "h_count", 0))
         else:
-            agent.proj_matrix = self.proj.copy()
-            agent.proj_hidden_size = hidden_dim
+            self.sync_to_agent(agent)
+
+    def sync_to_agent(self, agent: Any) -> None:
+        """Write current projection matrix and Welford hidden-state centering statistics onto agent before saving."""
+        agent.proj_matrix = self.proj.copy()
+        agent.proj_hidden_size = int(self.proj.shape[1])
+        agent.h_mean = self._h_mean.copy() if self._h_mean is not None else None
+        agent.h_count = int(self._h_count)
 
     def compute_action_priors(self, legal_acts: List[ActionType]) -> Tuple[Dict[ActionType, float], float]:
         if len(legal_acts) <= 1:
@@ -349,7 +364,19 @@ class TransformersLLMBackend:
             legal_actions_list="\n".join(legal_lines),
             legal_letters=legal_letters,
         )
-        prompt_str = self._build_chat_prompt(policy_prompt, include_history=True, include_grounding=True)
+        # Clean policy prompt without code/numeric formatting instructions that conflict with single-letter output
+        grd = self._grounding_context()
+        policy_sys = "You are a metacognitive action selector. Respond with ONLY one uppercase action letter." + grd
+        policy_msgs = [
+            {"role": "system", "content": policy_sys},
+            *self.chat_history,
+            {"role": "user", "content": policy_prompt},
+        ]
+        if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
+            prompt_str = self.tokenizer.apply_chat_template(policy_msgs, tokenize=False, add_generation_prompt=True)
+        else:
+            hist_s = "".join(f"\n\n{m['role'].capitalize()}: {m['content']}" for m in self.chat_history)
+            prompt_str = f"{policy_sys}{hist_s}\n\n{policy_prompt}\n\nAction:"
         inputs = self.tokenizer([prompt_str], return_tensors="pt").to(self.device)
         with self.torch.inference_mode():
             out = self.model(**inputs)
@@ -384,6 +411,10 @@ class TransformersLLMBackend:
         probs_arr = exp_arr / np.sum(exp_arr)
         floor_alpha = 0.15
         probs_arr = (1.0 - floor_alpha) * probs_arr + floor_alpha / float(len(legal_acts))
+        if self.last_policy_mass < 0.05:
+            # Guard against off-distribution / <think> tail noise by smoothing toward uniform prior
+            eff_w = max(0.0, self.last_policy_mass) / 0.05
+            probs_arr = eff_w * probs_arr + (1.0 - eff_w) * (1.0 / float(len(legal_acts)))
         probs_arr /= np.sum(probs_arr)
         ent = -float(np.sum(probs_arr * np.log(np.maximum(probs_arr, 1e-12))))
         norm_ent = ent / math.log(float(len(legal_acts)))
@@ -914,12 +945,13 @@ class TransformersLLMBackend:
         neural_drift = float(1.0 - np.dot(h_cur, self._h_prev)) if self._h_prev is not None else 0.0
         prompt_align = float(np.dot(h_cur, self._h_prompt)) if self._h_prompt is not None else 0.0
         if self._h_mean is None:
+            h_centered = h_cur
             self._h_mean = h_cur.copy()
             self._h_count = 1
         else:
+            h_centered = h_cur - self._h_mean
             self._h_count += 1
             self._h_mean += (h_cur - self._h_mean) / float(self._h_count)
-        h_centered = h_cur - self._h_mean
         sem = np.tanh(self.proj @ h_centered * math.sqrt(len(h_centered)) * 0.35)
         self._h_prev = h_cur.copy()
 
@@ -980,10 +1012,14 @@ class TransformersLLMBackend:
         prefill_ent, _, prefill_margin = self._raw_logit_metrics((out.logits[:, -1, :],))
         last_hidden = captured_hidden[0][0].numpy()
         has_cand = self._has_candidate(self.current_draft)
+        if self.step_count == 0 and not has_cand:
+            obs_ent, obs_surp, obs_margin = prefill_ent, prefill_ent, prefill_margin
+        else:
+            obs_ent, obs_surp, obs_margin = self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin
         jev_comp = float(self.jev.last_composite) if (self.jev is not None and self.jev.last_composite is not None) else 0.0
-        obs, has_web, has_ws, has_mem = self._build_obs(self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin, self.last_rep_ratio, verifier_signal, is_ext, has_cand, last_hidden)
+        obs, has_web, has_ws, has_mem = self._build_obs(obs_ent, obs_surp, obs_margin, self.last_rep_ratio, verifier_signal, is_ext, has_cand, last_hidden)
         return StepOutcome(
-            obs, self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin, verifier_signal,
+            obs, obs_ent, obs_surp, obs_margin, verifier_signal,
             self.draft_status, self.last_rep_ratio, is_ext, has_cand, text, has_web_evidence=has_web, has_workspace=has_ws,
             has_memory_evidence=has_mem, jev_composite=jev_comp,
             meta={"prefill_ent": prefill_ent, "prefill_margin": prefill_margin, "hit_token_limit": False},

@@ -95,7 +95,7 @@ class PendingEpisode:
 
 
 class ActiveInferenceAgent:
-    SCHEMA_VERSION = 4
+    SCHEMA_VERSION = 5
 
     def __init__(self, obs_dim: int = 23, max_steps: int = 6, epistemic_mode: str = "ig", inspect_cost: float = 0.05, step_cost: float = 0.05, seed: int = 42) -> None:
         self.schema_version = self.SCHEMA_VERSION
@@ -104,6 +104,8 @@ class ActiveInferenceAgent:
         self.inspect_cost = inspect_cost
         self.proj_matrix: Optional[np.ndarray] = None
         self.proj_hidden_size: Optional[int] = None
+        self.h_mean: Optional[np.ndarray] = None
+        self.h_count: int = 0
         self.manifold = ResonanceManifold(self.arch, len(ALL_ACTIONS), len(ALL_ACTIONS) + 1, alpha=0.04, seed=seed)
         self.rls = RLS(self.arch[-1], initial_variance=1.0, forgetting_factor=0.995)
         self.action_rls = ActionRLS(len(ALL_ACTIONS), dimension=12, initial_variance=1.0, forgetting_factor=0.992)
@@ -403,11 +405,15 @@ class ActiveInferenceAgent:
 def run_fixed_policy_episode(env, initial_outcome: StepOutcome, policy: str, max_steps: int = 5) -> Tuple[bool, int, int]:
     steps, inspects = 0, 0
     if policy == "greedy":
-        env.step(ActionType.EXPLOIT)
-        return bool(env.step(ActionType.STOP).solved), 2, 0
+        return bool(env.step(ActionType.STOP).solved), 1, 0
     if policy == "fixed_temp":
         for _ in range(min(2, max_steps - 1)):
             env.step(ActionType.EXPLORE)
+            steps += 1
+        return bool(env.step(ActionType.STOP).solved), steps + 1, 0
+    if policy == "challenge_only":
+        for _ in range(min(2, max_steps - 1)):
+            env.step(ActionType.CHALLENGE)
             steps += 1
         return bool(env.step(ActionType.STOP).solved), steps + 1, 0
     if policy == "critique_regen":

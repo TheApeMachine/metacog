@@ -236,7 +236,7 @@ class HindsightMCPTool:
                 {
                     "protocolVersion": "2025-03-26",
                     "capabilities": {},
-                    "clientInfo": {"name": "metacog-pearl-mcts", "version": "6.3"},
+                    "clientInfo": {"name": "metacog-pearl-mcts", "version": "5.0"},
                 },
                 timeout=5.0,
             )

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Judea Pearl Driven MCTS + Predictive Coding Metacognitive Controller (v6.1 - Modular).
+Judea Pearl Driven MCTS + Predictive Coding Metacognitive Controller (v5 - Modular).
 
 Modules:
   - action.py    : ActionType, ActionSpec, ACTION_SPECS, action vector encoding
@@ -250,6 +250,7 @@ def run_hf_single(args: argparse.Namespace) -> None:
         )
         elapsed = time.perf_counter() - t0
         if args.save and not args.eval_only:
+            backend.sync_to_agent(agent)
             agent.save(args.save)
         print_trace(f"HuggingFace Run ({args.model})", traces)
         acts = " → ".join(ACTION_SPECS[t.action].name for t in traces) if traces else "(none)"
@@ -388,6 +389,7 @@ def run_hf_chat(args: argparse.Namespace) -> None:
                     if not target:
                         print(ui.yellow("  Usage: /save <path> (or pass --save)"))
                     else:
+                        backend.sync_to_agent(agent)
                         agent.save(target)
                         print(ui.green(f"  [Saved checkpoint to {target} (episodes={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})]"))
                     continue
@@ -482,6 +484,7 @@ def run_hf_chat(args: argparse.Namespace) -> None:
                 learned_any = _grade_and_apply(agent, -0.75, "TRUNCATED_EXIT", "flushed truncated turn on exit", ui) or learned_any
 
         if args.save and (learn_in_chat or learned_any):
+            backend.sync_to_agent(agent)
             agent.save(args.save)
             print(ui.green(f"Saved chat checkpoint to {args.save} (episodes={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})"))
     finally:

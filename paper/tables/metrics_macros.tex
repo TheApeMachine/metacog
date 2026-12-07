@@ -1,48 +1,62 @@
 % Auto-generated metrics macros — do not edit by hand
-\newcommand{\NumSeeds}{5}
+\newcommand{\NumSeeds}{15}
+\newcommand{\SweepSeeds}{8}
 \newcommand{\TrainEps}{80}
 \newcommand{\EvalEps}{100}
-\newcommand{\TotalHeldOut}{500}
-\newcommand{\GreedyOverall}{35.4\%}
-\newcommand{\GreedyTrap}{6.9\%}
-\newcommand{\GreedyUtil}{-0.392}
-\newcommand{\FixedOverall}{83.0\%}
-\newcommand{\FixedTrap}{82.9\%}
-\newcommand{\FixedUtil}{+0.510}
-\newcommand{\InspFirstOverall}{78.0\%}
-\newcommand{\InspFirstUtil}{+0.223}
-\newcommand{\InspFirstCount}{1.60}
-\newcommand{\PearlIGOverall}{92.0\%}
-\newcommand{\PearlIGOverallPM}{92.0 \ensuremath{\pm} 4.4\%}
-\newcommand{\PearlIGTrap}{88.9\%}
-\newcommand{\PearlIGTrapPM}{88.9 \ensuremath{\pm} 6.7\%}
-\newcommand{\PearlIGEasy}{98.3\%}
-\newcommand{\PearlIGSteps}{2.71}
+\newcommand{\TotalHeldOut}{1500}
+\newcommand{\GreedyOverall}{27.9\%}
+\newcommand{\GreedyTrap}{0.0\%}
+\newcommand{\GreedyUtil}{-0.493}
+\newcommand{\FixedOverall}{82.7\%}
+\newcommand{\FixedTrap}{83.3\%}
+\newcommand{\FixedUtil}{+0.505}
+\newcommand{\ChallOnlyOverall}{80.5\%}
+\newcommand{\ChallOnlyUtil}{+0.459}
+\newcommand{\InspFirstOverall}{79.7\%}
+\newcommand{\InspFirstUtil}{+0.257}
+\newcommand{\InspFirstCount}{1.61}
+\newcommand{\MCTSNoneOverall}{83.8\%}
+\newcommand{\MCTSNoneTrap}{78.1\%}
+\newcommand{\MCTSNoneSteps}{2.65}
+\newcommand{\MCTSNoneUtil}{+0.531}
+\newcommand{\MCTSScaleOverall}{82.2\%}
+\newcommand{\MCTSScaleUtil}{+0.508}
+\newcommand{\PearlIGOverall}{85.1\%}
+\newcommand{\PearlIGOverallPM}{85.1 \ensuremath{\pm} 4.9\%}
+\newcommand{\PearlIGTrap}{81.3\%}
+\newcommand{\PearlIGTrapPM}{81.3 \ensuremath{\pm} 7.0\%}
+\newcommand{\PearlIGEasy}{94.1\%}
+\newcommand{\PearlIGSteps}{3.00}
 \newcommand{\PearlIGInspects}{0.04}
-\newcommand{\PearlIGUtil}{+0.700}
-\newcommand{\PearlIGUtilPM}{+0.700 \ensuremath{\pm} 0.065}
-\newcommand{\NoCausalOverall}{86.8\%}
-\newcommand{\NoCausalUtil}{+0.530}
-\newcommand{\NoCFOverall}{88.4\%}
-\newcommand{\NoCFUtil}{+0.654}
-\newcommand{\DeltaVsFixedPP}{+9.0}
-\newcommand{\PValVsFixed}{0.0625}
-\newcommand{\PValVsFixedUtil}{0.0625}
-\newcommand{\PValVsInspUtil}{0.0625}
-\newcommand{\AurocRecon}{0.933 \ensuremath{\pm} 0.021}
-\newcommand{\AurocGenE}{0.940 \ensuremath{\pm} 0.026}
-\newcommand{\AurocEntropy}{0.642 \ensuremath{\pm} 0.030}
-\newcommand{\AurocMargin}{0.683 \ensuremath{\pm} 0.052}
-\newcommand{\CohenRecon}{1.65}
-\newcommand{\CohenEntropy}{0.51}
-\newcommand{\CFBinExploreMAE}{0.491}
-\newcommand{\CFMaExploreMAE}{0.053}
-\newcommand{\CFBinExploitMAE}{0.887}
-\newcommand{\CFMaExploitMAE}{0.055}
+\newcommand{\PearlIGUtil}{+0.548}
+\newcommand{\PearlIGUtilPM}{+0.548 \ensuremath{\pm} 0.121}
+\newcommand{\NoCausalOverall}{82.6\%}
+\newcommand{\NoCausalUtil}{+0.443}
+\newcommand{\NoCFOverall}{84.3\%}
+\newcommand{\NoCFUtil}{+0.523}
+\newcommand{\DeltaVsFixedPP}{+2.4}
+\newcommand{\PValVsFixed}{0.1174}
+\newcommand{\PValVsFixedUtil}{0.1563}
+\newcommand{\PValVsChallUtil}{0.0081}
+\newcommand{\PValVsInspUtil}{\ensuremath{<0.001}}
+\newcommand{\PValVsNoneUtil}{0.7305}
+\newcommand{\AurocRecon}{0.925 \ensuremath{\pm} 0.027}
+\newcommand{\AurocReconUngated}{0.928 \ensuremath{\pm} 0.025}
+\newcommand{\AurocGenE}{0.928 \ensuremath{\pm} 0.027}
+\newcommand{\AurocEntropy}{0.647 \ensuremath{\pm} 0.058}
+\newcommand{\AurocMargin}{0.678 \ensuremath{\pm} 0.043}
+\newcommand{\CohenRecon}{1.82}
+\newcommand{\CohenReconUngated}{1.67}
+\newcommand{\CohenEntropy}{0.55}
+\newcommand{\CFBinExploreMAE}{0.496}
+\newcommand{\CFMaExploreMAE}{0.051}
+\newcommand{\CFBinExploitMAE}{0.856}
+\newcommand{\CFMaExploitMAE}{0.053}
 \newcommand{\FalseShockPct}{0.0\%}
-\newcommand{\RLSCondMax}{29971.1}
+\newcommand{\ConfoundedShockPct}{100.0\%}
+\newcommand{\RLSCondMax}{200.4}
 \newcommand{\CFCondMax}{139.2}
 \newcommand{\HighCostInspCount}{0.00}
-\newcommand{\LowCostInspCount}{0.28}
-\newcommand{\HighFNRIGUtil}{+0.675}
-\newcommand{\HighFNRInspUtil}{-0.016}
+\newcommand{\LowCostInspCount}{0.51}
+\newcommand{\HighFNRIGUtil}{+0.573}
+\newcommand{\HighFNRInspUtil}{+0.038}

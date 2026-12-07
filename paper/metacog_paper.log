@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2025.12.17)  7 DEC 2026 05:24
+This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2025.12.17)  7 DEC 2026 05:53
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -1018,15 +1018,15 @@ Underfull \hbox (badness 4792) in paragraph at lines 43--44
  []
 
 
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+
 
 
 Underfull \hbox (badness 1783) in paragraph at lines 45--46
 \T1/cmr/m/sc/10 (+20) Workspace\T1/cmr/m/n/10 (+20) , \T1/cmr/m/sc/10 (+20) Mem
 -ory\T1/cmr/m/n/10 (+20) )---cannot rely solely on un-
  []
-
-(./figures/fig_architecture.tex)
-Underfull \vbox (badness 3108) has occurred while \output is active []
 
 
 
@@ -1035,60 +1035,61 @@ ocal/texlive/2025/texmf-dist/fonts/enc/dvips/cm-super/cm-super-t1.enc}
 
 
 ]
-(./tables/tab_architecture.tex)
+(./figures/fig_architecture.tex) (./tables/tab_architecture.tex)
 
 
 
 [2]
-Underfull \hbox (badness 10000) in paragraph at lines 99--100
+Underfull \hbox (badness 10000) in paragraph at lines 101--102
 []\T1/cmr/m/n/10 (+20) For query $\OT1/cmr/m/n/10 (+20) (\OML/cmm/m/it/10 W[]; 
 a\OT1/cmr/m/n/10 (+20) )$\T1/cmr/m/n/10 (+20) , ob-ser-va-tions re-ceive sym-
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 99--100
+Underfull \hbox (badness 10000) in paragraph at lines 101--102
 \T1/cmr/m/n/10 (+20) met-ric Gaus-sian lo-cal ker-nel weights $\OML/cmm/m/it/10
  k[] \OMS/cmsy/m/n/10 /
  []
 
 
-Underfull \hbox (badness 4316) in paragraph at lines 99--100
+Underfull \hbox (badness 4316) in paragraph at lines 101--102
 [] []$ \T1/cmr/m/n/10 (+20) where band-
  []
 
 
 
 
-Underfull \hbox (badness 1454) in paragraph at lines 104--106
+Underfull \hbox (badness 1454) in paragraph at lines 106--108
 \T1/cmr/m/n/10 (+20) guarded by em-pir-i-cal ac-tion sup-port ($[]\OT1/cmr/m/n/
 10 (+20) (\OML/cmm/m/it/10 A[]\OT1/cmr/m/n/10 (+20) ) \OML/cmm/m/it/10 >
- []
-
-
-Underfull \hbox (badness 4353) in paragraph at lines 107--108
- []\T1/cmr/bx/n/10 (+20) Hájek AIPW $[]$-Expectation and Pos-i-tiv-ity
- []
-
-
-Overfull \hbox (1.81067pt too wide) detected at line 111
-[]
  []
 
 
 
 [3]
 Package hyperref Info: bookmark level for unknown algorithm defaults to 0 on in
-put line 122.
+put line 124.
 
-
-
-Underfull \hbox (badness 1681) in paragraph at lines 146--147
-\T1/cmr/m/n/10 (+20) com-pare ab-duc-tive coun-ter-fac-tual MAE against
+Underfull \hbox (badness 3168) in paragraph at lines 145--146
+\OT1/cmr/m/n/10 (+20) 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 (+20) 68$\T1/cmr/m/n/1
+0 (+20) , chal-lenge re-gres-sion $\OT1/cmr/m/n/10 (+20) 0\OML/cmm/m/it/10 :\OT
+1/cmr/m/n/10 (+20) 12$\T1/cmr/m/n/10 (+20) , zero free ver-
  []
 
 
-Underfull \hbox (badness 1424) in paragraph at lines 146--147
-\T1/cmr/m/n/10 (+20) strong bal-anced pos-i-tive ef-fects, and stress-test
+Underfull \hbox (badness 4266) in paragraph at lines 145--146
+\T1/cmr/m/n/10 (+20) i-fier leak-age, $\OML/cmm/m/it/10 c[] \OT1/cmr/m/n/10 (+2
+0) = 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 (+20) 16$\T1/cmr/m/n/10 (+20) , $\OML/c
+mm/m/it/10 c[] \OT1/cmr/m/n/10 (+20) = 0\OML/cmm/m/it/10 :\OT1/cmr/m/n/10 (+20)
+ 05$\T1/cmr/m/n/10 (+20) ).
+ []
+
+
+
+
+Underfull \hbox (badness 1881) in paragraph at lines 148--149
+\T1/cmr/m/n/10 (+20) Across $\OML/cmm/m/it/10 S[] \OT1/cmr/m/n/10 (+20) = 8$ \T
+1/cmr/m/n/10 (+20) seeds, we sweep $[] \OMS/cmsy/m/n/10 2
  []
 
 (./tables/tab_main_ablation.tex) (./figures/fig_ablation.tex
@@ -1096,7 +1097,9 @@ PGFPlots: reading {data/ablation_bars.dat}
 PGFPlots: reading {data/ablation_bars.dat}
 PGFPlots: reading {data/ablation_bars.dat}
 )
-(./tables/tab_auroc.tex) (./figures/fig_learning_roc.tex
+
+[4{/usr/local/texlive/2025/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc
+}] (./tables/tab_auroc.tex) (./figures/fig_learning_roc.tex
 PGFPlots: reading {data/learning_curve.dat}
 PGFPlots: reading {data/learning_curve.dat}
 PGFPlots: reading {data/learning_curve.dat}
@@ -1130,9 +1133,13 @@ PGFPlots: reading {data/roc_curves.dat}
 PGFPlots: reading {data/roc_curves.dat}
 PGFPlots: reading {data/roc_curves.dat}
 )
+Underfull \vbox (badness 10000) has occurred while \output is active []
 
-[4{/usr/local/texlive/2025/texmf-dist/fonts/enc/dvips/cm-super/cm-super-ts1.enc
-}] (./tables/tab_sensitivity.tex) (./tables/tab_causal_integrity.tex)
+
+
+
+
+[5] (./tables/tab_sensitivity.tex) (./tables/tab_causal_integrity.tex)
 (./figures/fig_sensitivity_causal.tex
 PGFPlots: reading {data/fnr_sweep.dat}
 PGFPlots: reading {data/fnr_sweep.dat}
@@ -1140,51 +1147,46 @@ PGFPlots: reading {data/fnr_sweep.dat}
 PGFPlots: reading {data/cf_abduction.dat}
 PGFPlots: reading {data/cf_abduction.dat}
 )
-Underfull \hbox (badness 10000) in paragraph at lines 173--174
-\T1/cmr/m/n/10 (+20) First, our con-trolled multi-seed ab-la-tions use
- []
-
-
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-
-
-
-
-[5]
 
 (./metacog_paper.bbl
 
 [6]
 
 
-Underfull \hbox (badness 2221) in paragraph at lines 116--122
+Underfull \hbox (badness 2221) in paragraph at lines 117--123
 \T1/cmr/m/n/10 (+20) Thomas L. Grif-fiths, Yuan Cao, and Karthik
  []
 
 )
-Underfull \hbox (badness 3068) in paragraph at lines 182--182
+
+[7]
+Underfull \hbox (badness 3068) in paragraph at lines 184--184
 []\T1/cmr/bx/n/14.4 (+20) Hyperparameters and Re-pro-
  []
 
 (./tables/tab_hyperparams.tex)
 
-[7] (./metacog_paper.aux)
+
+
+[8
+
+
+] (./metacog_paper.aux)
  ***********
 LaTeX2e <2024-11-01> patch level 2
 L3 programming layer <2025-01-18>
  ***********
 Package rerunfilecheck Info: File `metacog_paper.out' has not changed.
-(rerunfilecheck)             Checksum: 751D280C30EB61F714DF7FD6B6198CF0;3544.
+(rerunfilecheck)             Checksum: 8C7A0A96F25F6D620F0F7A5C99A22A88;3559.
  ) 
 Here is how much of TeX's memory you used:
- 37657 strings out of 473190
- 859540 string characters out of 5715799
- 1533927 words of memory out of 5000000
- 59939 multiletter control sequences out of 15000+600000
- 594071 words of font info for 234 fonts, out of 8000000 for 9000
+ 37690 strings out of 473190
+ 860004 string characters out of 5715799
+ 1512036 words of memory out of 5000000
+ 59958 multiletter control sequences out of 15000+600000
+ 594388 words of font info for 240 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 84i,21n,91p,1906b,2897s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,21n,91p,2331b,2897s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb
 ></usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb>
 </usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmex9.p
@@ -1224,10 +1226,10 @@ cm-super/sfrm1200.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm
 uper/sftt0900.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm-sup
 er/sftt1000.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm-super
 /sftt1200.pfb>
-Output written on metacog_paper.pdf (7 pages, 733368 bytes).
+Output written on metacog_paper.pdf (8 pages, 749389 bytes).
 PDF statistics:
- 405 PDF objects out of 1000 (max. 8388607)
- 313 compressed objects within 4 object streams
- 68 named destinations out of 1000 (max. 500000)
+ 410 PDF objects out of 1000 (max. 8388607)
+ 317 compressed objects within 4 object streams
+ 70 named destinations out of 1000 (max. 500000)
  71309 words of extra memory for PDF output out of 74296 (max. 10000000)
 

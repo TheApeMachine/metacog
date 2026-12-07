@@ -16,7 +16,7 @@
 \addplot[blue!75!black, very thick, mark=*] table[x=fnr_pct, y=ig_util, y error=ig_sd]{data/fnr_sweep.dat};
 \addplot[orange!80!black, thick, dashed, mark=square*] table[x=fnr_pct, y=fix_util, y error=fix_sd]{data/fnr_sweep.dat};
 \addplot[red!75!black, thick, dotted, mark=triangle*] table[x=fnr_pct, y=insp_util, y error=insp_sd]{data/fnr_sweep.dat};
-\legend{Pearl MCTS (IG), Fixed-$T$, Inspect-First}
+\legend{Pearl MCTS (IG), Fixed-Explore, Inspect-First}
 \end{axis}
 \end{tikzpicture}
 \caption{Net Utility as verifier false-negative rate increases.}
