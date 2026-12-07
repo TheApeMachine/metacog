@@ -372,11 +372,7 @@ class TransformersLLMBackend:
             *self.chat_history,
             {"role": "user", "content": policy_prompt},
         ]
-        if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
-            prompt_str = self.tokenizer.apply_chat_template(policy_msgs, tokenize=False, add_generation_prompt=True)
-        else:
-            hist_s = "".join(f"\n\n{m['role'].capitalize()}: {m['content']}" for m in self.chat_history)
-            prompt_str = f"{policy_sys}{hist_s}\n\n{policy_prompt}\n\nAction:"
+        prompt_str = self._format_chat_messages(policy_msgs, fallback_suffix="Action:")
         inputs = self.tokenizer([prompt_str], return_tensors="pt").to(self.device)
         with self.torch.inference_mode():
             out = self.model(**inputs)
@@ -479,10 +475,7 @@ class TransformersLLMBackend:
             {"role": "system", "content": self.prompts.render("system.tool_json_emitter")},
             {"role": "user", "content": tool_prompt},
         ]
-        if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
-            base = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        else:
-            base = f"{messages[0]['content']}\n\n{tool_prompt}\n\nJSON:"
+        base = self._format_chat_messages(messages, fallback_suffix="JSON:")
         inputs = self.tokenizer([base + "{"], return_tensors="pt").to(self.device)
         in_len = inputs["input_ids"].shape[1]
         with self.torch.inference_mode():
@@ -526,6 +519,22 @@ class TransformersLLMBackend:
         header = self.prompts.render("grounding.header")
         return f"\n\n{header}\n" + "\n\n".join(chunks)
 
+    def _format_chat_messages(self, messages: List[Dict[str, str]], fallback_suffix: str = "Response:") -> str:
+        """Format chat messages cleanly across tokenizers, folding system prompts when unsupported."""
+        if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
+            try:
+                return self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+            except Exception:
+                # Fold leading system message(s) into the first user turn for Mistral/legacy templates
+                sys_chunks = [m["content"].strip() for m in messages if m.get("role") == "system" and m.get("content", "").strip()]
+                non_sys = [dict(m) for m in messages if m.get("role") != "system"]
+                if sys_chunks and non_sys and non_sys[0].get("role") == "user":
+                    non_sys[0]["content"] = "\n\n".join(sys_chunks) + "\n\n" + non_sys[0]["content"]
+                elif sys_chunks:
+                    non_sys.insert(0, {"role": "user", "content": "\n\n".join(sys_chunks)})
+                return self.tokenizer.apply_chat_template(non_sys, tokenize=False, add_generation_prompt=True)
+        return "".join(f"\n\n{m['role'].capitalize()}: {m['content']}" for m in messages).lstrip() + f"\n\n{fallback_suffix}"
+
     def _build_chat_prompt(self, user_content: str, include_history: bool = True, include_grounding: bool = True) -> str:
         sys_intro = self.prompts.render("system.general_intro" if self.task_kind == "general" else "system.task_intro")
         include_code_rule = (
@@ -555,10 +564,7 @@ class TransformersLLMBackend:
             *history,
             {"role": "user", "content": user_content},
         ]
-        if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
-            return self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        history_str = "".join(f"\n\n{m['role'].capitalize()}: {m['content']}" for m in history)
-        return f"{messages[0]['content']}{history_str}\n\n{user_content}\n\nResponse:"
+        return self._format_chat_messages(messages, fallback_suffix="Response:")
 
     def reset_episode(
         self, prompt: str, verifier_fn: Optional[Callable[[str], Tuple[float, str]]] = None,
@@ -609,6 +615,12 @@ class TransformersLLMBackend:
                 max_tokens_override=20, action_label="init",
                 assistant_prefix="FINAL: ",
                 system_override="Answer the problem directly with ONLY a single number after FINAL: and nothing else.",
+            )
+        elif direct_step0 and self.task_kind == "code":
+            out = self._generate_and_measure(
+                self.task_prompt, temperature=init_temperature, update_draft=True,
+                max_tokens_override=340, action_label="init",
+                system_override="Write ONLY the requested Python function directly inside a ```python``` block with no explanation or commentary.",
             )
         else:
             user_msg = self.prompts.render("initial_draft.task", task_prompt=self.task_prompt, format_hint=self._format_hint())
@@ -1045,10 +1057,7 @@ class TransformersLLMBackend:
     ) -> StepOutcome:
         if system_override is not None:
             msgs = [{"role": "system", "content": system_override}, {"role": "user", "content": user_content}]
-            if hasattr(self.tokenizer, "apply_chat_template") and getattr(self.tokenizer, "chat_template", None):
-                prompt_str = self.tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-            else:
-                prompt_str = f"{system_override}\n\n{user_content}\n\nResponse:"
+            prompt_str = self._format_chat_messages(msgs, fallback_suffix="Response:")
         else:
             prompt_str = self._build_chat_prompt(user_content)
         if assistant_prefix:

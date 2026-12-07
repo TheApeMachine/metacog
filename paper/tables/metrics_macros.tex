@@ -62,104 +62,333 @@
 \newcommand{\LowCostInspCount}{0.23}
 \newcommand{\HighFNRIGUtil}{+0.627}
 \newcommand{\HighFNRInspUtil}{+0.038}
+\newcommand{\HFNumModels}{3}
 \newcommand{\HFModelName}{\texttt{google/gemma-4-12B-it}}
+\newcommand{\HFModelList}{\texttt{google/gemma-4-12B-it}, \texttt{Qwen/Qwen2.5-7B-Instruct}, \texttt{mistralai/Mistral-7B-Instruct-v0.3}}
 \newcommand{\HFHiddenDim}{3840}
-\newcommand{\HFNTrain}{36}
+\newcommand{\HFNTrain}{44}
 \newcommand{\HFNTrainMath}{24}
-\newcommand{\HFNTest}{60}
-\newcommand{\HFNTestTraps}{34}
+\newcommand{\HFNTrainCode}{20}
+\newcommand{\HFNTest}{68}
+\newcommand{\HFTotalHeldOut}{204}
+\newcommand{\HFNTestTraps}{42}
 \newcommand{\HFNTestEasy}{26}
-\newcommand{\HFNStepWrong}{18}
+\newcommand{\HFNStepWrong}{34}
 \newcommand{\HFNTestMath}{38}
 \newcommand{\HFNTestMathWrong}{18}
 \newcommand{\HFNTestMathTraps}{22}
-\newcommand{\HFEntTau}{0.0935}
-\newcommand{\HFGreedyOverall}{70.0\%}
-\newcommand{\HFGreedyTrap}{52.9\%}
-\newcommand{\HFGreedyEasy}{92.3\%}
-\newcommand{\HFGreedyGens}{1.00}
-\newcommand{\HFGreedyTokens}{44}
-\newcommand{\HFGreedyInspects}{0.00}
-\newcommand{\HFGreedyUtil}{+0.400}
-\newcommand{\HFEntOverall}{90.0\%}
-\newcommand{\HFEntTrap}{85.3\%}
-\newcommand{\HFEntEasy}{96.2\%}
-\newcommand{\HFEntGens}{1.33}
-\newcommand{\HFEntTokens}{120}
-\newcommand{\HFEntInspects}{0.00}
-\newcommand{\HFEntUtil}{+0.783}
-\newcommand{\HFNPOverall}{96.7\%}
-\newcommand{\HFNPTrap}{94.1\%}
-\newcommand{\HFNPEasy}{100.0\%}
-\newcommand{\HFNPGens}{1.33}
-\newcommand{\HFNPTokens}{119}
-\newcommand{\HFNPInspects}{1.20}
-\newcommand{\HFNPUtil}{+0.725}
-\newcommand{\HFSCOverall}{95.0\%}
-\newcommand{\HFSCTrap}{91.2\%}
-\newcommand{\HFSCEasy}{100.0\%}
-\newcommand{\HFSCGens}{3.00}
-\newcommand{\HFSCTokens}{369}
-\newcommand{\HFSCInspects}{0.00}
-\newcommand{\HFSCUtil}{+0.800}
-\newcommand{\HFSROverall}{100.0\%}
-\newcommand{\HFSRTrap}{100.0\%}
-\newcommand{\HFSREasy}{100.0\%}
-\newcommand{\HFSRGens}{3.00}
-\newcommand{\HFSRTokens}{383}
-\newcommand{\HFSRInspects}{0.00}
-\newcommand{\HFSRUtil}{+0.900}
-\newcommand{\HFInspOverall}{95.0\%}
-\newcommand{\HFInspTrap}{91.2\%}
-\newcommand{\HFInspEasy}{100.0\%}
-\newcommand{\HFInspGens}{1.28}
-\newcommand{\HFInspTokens}{105}
-\newcommand{\HFInspInspects}{1.25}
-\newcommand{\HFInspUtil}{+0.686}
-\newcommand{\HFPearlOverall}{95.0\%}
-\newcommand{\HFPearlTrap}{91.2\%}
-\newcommand{\HFPearlEasy}{100.0\%}
-\newcommand{\HFPearlGens}{1.38}
-\newcommand{\HFPearlTokens}{134}
-\newcommand{\HFPearlInspects}{0.22}
-\newcommand{\HFPearlUtil}{+0.846}
-\newcommand{\HFPValVsGreedyUtil}{\ensuremath{<0.001}}
-\newcommand{\HFPValVsGreedyAcc}{\ensuremath{<0.001}}
-\newcommand{\HFPValVsEntUtil}{\ensuremath{=0.3706}}
-\newcommand{\HFPValVsEntAcc}{\ensuremath{=0.3703}}
-\newcommand{\HFPValVsNPUtil}{\ensuremath{<0.001}}
-\newcommand{\HFPValVsNPAcc}{\ensuremath{=1.0000}}
-\newcommand{\HFPValVsSCUtil}{\ensuremath{=0.4812}}
-\newcommand{\HFPValVsSCAcc}{\ensuremath{=1.0000}}
-\newcommand{\HFPValVsSRUtil}{\ensuremath{=0.2873}}
-\newcommand{\HFPValVsSRAcc}{\ensuremath{=0.2535}}
-\newcommand{\HFPValVsInspUtil}{\ensuremath{=0.0083}}
-\newcommand{\HFPValVsInspAcc}{\ensuremath{=1.0000}}
-\newcommand{\HFAurocWrongGated}{0.435 \ensuremath{\pm} 0.084}
-\newcommand{\HFAurocTrapGated}{0.261 \ensuremath{\pm} 0.064}
-\newcommand{\HFAurocMathWrongGated}{0.239 \ensuremath{\pm} 0.079}
-\newcommand{\HFAurocMathTrapGated}{0.190 \ensuremath{\pm} 0.071}
-\newcommand{\HFAurocWrongUngated}{0.431 \ensuremath{\pm} 0.084}
-\newcommand{\HFAurocTrapUngated}{0.260 \ensuremath{\pm} 0.064}
-\newcommand{\HFAurocMathWrongUngated}{0.239 \ensuremath{\pm} 0.079}
-\newcommand{\HFAurocMathTrapUngated}{0.190 \ensuremath{\pm} 0.071}
-\newcommand{\HFAurocWrongGenE}{0.352 \ensuremath{\pm} 0.080}
-\newcommand{\HFAurocTrapGenE}{0.219 \ensuremath{\pm} 0.060}
-\newcommand{\HFAurocMathWrongGenE}{0.231 \ensuremath{\pm} 0.079}
-\newcommand{\HFAurocMathTrapGenE}{0.170 \ensuremath{\pm} 0.067}
-\newcommand{\HFAurocWrongProbeFull}{0.978 \ensuremath{\pm} 0.015}
-\newcommand{\HFAurocTrapProbeFull}{0.902 \ensuremath{\pm} 0.043}
-\newcommand{\HFAurocMathWrongProbeFull}{0.950 \ensuremath{\pm} 0.032}
-\newcommand{\HFAurocMathTrapProbeFull}{0.895 \ensuremath{\pm} 0.056}
-\newcommand{\HFAurocWrongProbeSem}{0.934 \ensuremath{\pm} 0.033}
-\newcommand{\HFAurocTrapProbeSem}{0.851 \ensuremath{\pm} 0.052}
-\newcommand{\HFAurocMathWrongProbeSem}{0.722 \ensuremath{\pm} 0.087}
-\newcommand{\HFAurocMathTrapProbeSem}{0.815 \ensuremath{\pm} 0.078}
-\newcommand{\HFAurocWrongEntropy}{0.923 \ensuremath{\pm} 0.038}
-\newcommand{\HFAurocTrapEntropy}{0.857 \ensuremath{\pm} 0.050}
-\newcommand{\HFAurocMathWrongEntropy}{0.931 \ensuremath{\pm} 0.038}
-\newcommand{\HFAurocMathTrapEntropy}{0.920 \ensuremath{\pm} 0.049}
-\newcommand{\HFAurocWrongMargin}{0.853 \ensuremath{\pm} 0.055}
-\newcommand{\HFAurocTrapMargin}{0.836 \ensuremath{\pm} 0.053}
-\newcommand{\HFAurocMathWrongMargin}{0.894 \ensuremath{\pm} 0.053}
-\newcommand{\HFAurocMathTrapMargin}{0.915 \ensuremath{\pm} 0.050}
+\newcommand{\HFNTestCode}{30}
+\newcommand{\HFNTestCodeWrong}{16}
+\newcommand{\HFEntTau}{0.017}
+\newcommand{\GemmaHiddenDim}{3840}
+\newcommand{\GemmaStepWrong}{34}
+\newcommand{\GemmaMathWrong}{18}
+\newcommand{\GemmaCodeWrong}{16}
+\newcommand{\GemmaEntTau}{0.017}
+\newcommand{\GemmaProbeObs}{85}
+\newcommand{\GemmaProbePos}{14}
+\newcommand{\GemmaProbeNeg}{71}
+\newcommand{\GemmaGreedyOverall}{57.4\%}
+\newcommand{\GemmaGreedyMath}{52.6\%}
+\newcommand{\GemmaGreedyCode}{63.3\%}
+\newcommand{\GemmaGreedyTrap}{35.7\%}
+\newcommand{\GemmaGreedyGens}{1.22}
+\newcommand{\GemmaGreedyTokens}{183}
+\newcommand{\GemmaGreedyInspects}{0.00}
+\newcommand{\GemmaGreedyUtil}{+0.136}
+\newcommand{\GemmaEntOverall}{77.9\%}
+\newcommand{\GemmaEntMath}{92.1\%}
+\newcommand{\GemmaEntCode}{60.0\%}
+\newcommand{\GemmaEntTrap}{64.3\%}
+\newcommand{\GemmaEntGens}{1.91}
+\newcommand{\GemmaEntTokens}{372}
+\newcommand{\GemmaEntInspects}{0.00}
+\newcommand{\GemmaEntUtil}{+0.513}
+\newcommand{\GemmaNPOverall}{82.4\%}
+\newcommand{\GemmaNPMath}{97.4\%}
+\newcommand{\GemmaNPCode}{63.3\%}
+\newcommand{\GemmaNPTrap}{71.4\%}
+\newcommand{\GemmaNPGens}{2.50}
+\newcommand{\GemmaNPTokens}{622}
+\newcommand{\GemmaNPInspects}{1.00}
+\newcommand{\GemmaNPUtil}{+0.412}
+\newcommand{\GemmaSCOverall}{75.0\%}
+\newcommand{\GemmaSCMath}{94.7\%}
+\newcommand{\GemmaSCCode}{50.0\%}
+\newcommand{\GemmaSCTrap}{59.5\%}
+\newcommand{\GemmaSCGens}{3.00}
+\newcommand{\GemmaSCTokens}{537}
+\newcommand{\GemmaSCInspects}{0.00}
+\newcommand{\GemmaSCUtil}{+0.400}
+\newcommand{\GemmaSROverall}{80.9\%}
+\newcommand{\GemmaSRMath}{97.4\%}
+\newcommand{\GemmaSRCode}{60.0\%}
+\newcommand{\GemmaSRTrap}{71.4\%}
+\newcommand{\GemmaSRGens}{3.15}
+\newcommand{\GemmaSRTokens}{597}
+\newcommand{\GemmaSRInspects}{0.00}
+\newcommand{\GemmaSRUtil}{+0.510}
+\newcommand{\GemmaInspOverall}{79.4\%}
+\newcommand{\GemmaInspMath}{89.5\%}
+\newcommand{\GemmaInspCode}{66.7\%}
+\newcommand{\GemmaInspTrap}{66.7\%}
+\newcommand{\GemmaInspGens}{1.79}
+\newcommand{\GemmaInspTokens}{363}
+\newcommand{\GemmaInspInspects}{1.46}
+\newcommand{\GemmaInspUtil}{+0.316}
+\newcommand{\GemmaPearlPCOverall}{77.9\%}
+\newcommand{\GemmaPearlPCMath}{89.5\%}
+\newcommand{\GemmaPearlPCCode}{63.3\%}
+\newcommand{\GemmaPearlPCTrap}{66.7\%}
+\newcommand{\GemmaPearlPCGens}{2.40}
+\newcommand{\GemmaPearlPCTokens}{590}
+\newcommand{\GemmaPearlPCInspects}{0.60}
+\newcommand{\GemmaPearlPCUtil}{+0.392}
+\newcommand{\GemmaPearlProbeOverall}{77.9\%}
+\newcommand{\GemmaPearlProbeMath}{94.7\%}
+\newcommand{\GemmaPearlProbeCode}{56.7\%}
+\newcommand{\GemmaPearlProbeTrap}{64.3\%}
+\newcommand{\GemmaPearlProbeGens}{2.49}
+\newcommand{\GemmaPearlProbeTokens}{619}
+\newcommand{\GemmaPearlProbeInspects}{0.99}
+\newcommand{\GemmaPearlProbeUtil}{+0.327}
+\newcommand{\GemmaPValVsGreedyUtil}{\ensuremath{=0.1334}}
+\newcommand{\GemmaPValVsGreedyAcc}{\ensuremath{=0.0031}}
+\newcommand{\GemmaPValVsEntUtil}{\ensuremath{=0.0103}}
+\newcommand{\GemmaPValVsEntAcc}{\ensuremath{=1.0000}}
+\newcommand{\GemmaPValVsNPUtil}{\ensuremath{=0.1780}}
+\newcommand{\GemmaPValVsNPAcc}{\ensuremath{=0.2568}}
+\newcommand{\GemmaPValVsSCUtil}{\ensuremath{=0.3165}}
+\newcommand{\GemmaPValVsSCAcc}{\ensuremath{=0.6919}}
+\newcommand{\GemmaPValVsSRUtil}{\ensuremath{=0.0686}}
+\newcommand{\GemmaPValVsSRAcc}{\ensuremath{=0.7550}}
+\newcommand{\GemmaPValVsInspUtil}{\ensuremath{=0.9628}}
+\newcommand{\GemmaPValVsInspAcc}{\ensuremath{=1.0000}}
+\newcommand{\GemmaPValVsPCUtil}{\ensuremath{=0.2854}}
+\newcommand{\GemmaPValVsPCAcc}{\ensuremath{=1.0000}}
+\newcommand{\GemmaAllRecon}{0.283 \ensuremath{\pm} 0.066}
+\newcommand{\GemmaMathRecon}{0.275 \ensuremath{\pm} 0.084}
+\newcommand{\GemmaCodeRecon}{0.027 \ensuremath{\pm} 0.030}
+\newcommand{\GemmaAllOnline}{0.877 \ensuremath{\pm} 0.044}
+\newcommand{\GemmaMathOnline}{0.950 \ensuremath{\pm} 0.031}
+\newcommand{\GemmaCodeOnline}{0.906 \ensuremath{\pm} 0.063}
+\newcommand{\GemmaAllProbeFull}{0.944 \ensuremath{\pm} 0.028}
+\newcommand{\GemmaMathProbeFull}{0.950 \ensuremath{\pm} 0.032}
+\newcommand{\GemmaCodeProbeFull}{0.942 \ensuremath{\pm} 0.044}
+\newcommand{\GemmaAllProbeSem}{0.859 \ensuremath{\pm} 0.046}
+\newcommand{\GemmaMathProbeSem}{0.847 \ensuremath{\pm} 0.065}
+\newcommand{\GemmaCodeProbeSem}{0.830 \ensuremath{\pm} 0.094}
+\newcommand{\GemmaAllEntropy}{0.892 \ensuremath{\pm} 0.039}
+\newcommand{\GemmaMathEntropy}{0.931 \ensuremath{\pm} 0.038}
+\newcommand{\GemmaCodeEntropy}{0.879 \ensuremath{\pm} 0.073}
+\newcommand{\GemmaAllMargin}{0.855 \ensuremath{\pm} 0.047}
+\newcommand{\GemmaMathMargin}{0.894 \ensuremath{\pm} 0.053}
+\newcommand{\GemmaCodeMargin}{0.875 \ensuremath{\pm} 0.072}
+\newcommand{\QwenHiddenDim}{3584}
+\newcommand{\QwenStepWrong}{37}
+\newcommand{\QwenMathWrong}{20}
+\newcommand{\QwenCodeWrong}{17}
+\newcommand{\QwenEntTau}{0.070}
+\newcommand{\QwenProbeObs}{53}
+\newcommand{\QwenProbePos}{24}
+\newcommand{\QwenProbeNeg}{29}
+\newcommand{\QwenGreedyOverall}{45.6\%}
+\newcommand{\QwenGreedyMath}{47.4\%}
+\newcommand{\QwenGreedyCode}{43.3\%}
+\newcommand{\QwenGreedyTrap}{21.4\%}
+\newcommand{\QwenGreedyGens}{1.03}
+\newcommand{\QwenGreedyTokens}{77}
+\newcommand{\QwenGreedyInspects}{0.00}
+\newcommand{\QwenGreedyUtil}{-0.090}
+\newcommand{\QwenEntOverall}{58.8\%}
+\newcommand{\QwenEntMath}{73.7\%}
+\newcommand{\QwenEntCode}{40.0\%}
+\newcommand{\QwenEntTrap}{33.3\%}
+\newcommand{\QwenEntGens}{1.60}
+\newcommand{\QwenEntTokens}{150}
+\newcommand{\QwenEntInspects}{0.00}
+\newcommand{\QwenEntUtil}{+0.146}
+\newcommand{\QwenNPOverall}{61.8\%}
+\newcommand{\QwenNPMath}{78.9\%}
+\newcommand{\QwenNPCode}{40.0\%}
+\newcommand{\QwenNPTrap}{38.1\%}
+\newcommand{\QwenNPGens}{3.53}
+\newcommand{\QwenNPTokens}{395}
+\newcommand{\QwenNPInspects}{1.81}
+\newcommand{\QwenNPUtil}{-0.181}
+\newcommand{\QwenSCOverall}{58.8\%}
+\newcommand{\QwenSCMath}{71.1\%}
+\newcommand{\QwenSCCode}{43.3\%}
+\newcommand{\QwenSCTrap}{35.7\%}
+\newcommand{\QwenSCGens}{3.00}
+\newcommand{\QwenSCTokens}{322}
+\newcommand{\QwenSCInspects}{0.00}
+\newcommand{\QwenSCUtil}{+0.076}
+\newcommand{\QwenSROverall}{58.8\%}
+\newcommand{\QwenSRMath}{76.3\%}
+\newcommand{\QwenSRCode}{36.7\%}
+\newcommand{\QwenSRTrap}{35.7\%}
+\newcommand{\QwenSRGens}{3.00}
+\newcommand{\QwenSRTokens}{290}
+\newcommand{\QwenSRInspects}{0.00}
+\newcommand{\QwenSRUtil}{+0.076}
+\newcommand{\QwenInspOverall}{63.2\%}
+\newcommand{\QwenInspMath}{78.9\%}
+\newcommand{\QwenInspCode}{43.3\%}
+\newcommand{\QwenInspTrap}{40.5\%}
+\newcommand{\QwenInspGens}{1.68}
+\newcommand{\QwenInspTokens}{198}
+\newcommand{\QwenInspInspects}{1.43}
+\newcommand{\QwenInspUtil}{+0.003}
+\newcommand{\QwenPearlPCOverall}{58.8\%}
+\newcommand{\QwenPearlPCMath}{76.3\%}
+\newcommand{\QwenPearlPCCode}{36.7\%}
+\newcommand{\QwenPearlPCTrap}{35.7\%}
+\newcommand{\QwenPearlPCGens}{5.96}
+\newcommand{\QwenPearlPCTokens}{619}
+\newcommand{\QwenPearlPCInspects}{0.04}
+\newcommand{\QwenPearlPCUtil}{-0.078}
+\newcommand{\QwenPearlProbeOverall}{55.9\%}
+\newcommand{\QwenPearlProbeMath}{65.8\%}
+\newcommand{\QwenPearlProbeCode}{43.3\%}
+\newcommand{\QwenPearlProbeTrap}{31.0\%}
+\newcommand{\QwenPearlProbeGens}{1.59}
+\newcommand{\QwenPearlProbeTokens}{163}
+\newcommand{\QwenPearlProbeInspects}{0.19}
+\newcommand{\QwenPearlProbeUtil}{+0.058}
+\newcommand{\QwenPValVsGreedyUtil}{\ensuremath{=0.0888}}
+\newcommand{\QwenPValVsGreedyAcc}{\ensuremath{=0.0387}}
+\newcommand{\QwenPValVsEntUtil}{\ensuremath{=0.3948}}
+\newcommand{\QwenPValVsEntAcc}{\ensuremath{=0.7745}}
+\newcommand{\QwenPValVsNPUtil}{\ensuremath{=0.0115}}
+\newcommand{\QwenPValVsNPAcc}{\ensuremath{=0.3480}}
+\newcommand{\QwenPValVsSCUtil}{\ensuremath{=0.7681}}
+\newcommand{\QwenPValVsSCAcc}{\ensuremath{=0.7199}}
+\newcommand{\QwenPValVsSRUtil}{\ensuremath{=0.8141}}
+\newcommand{\QwenPValVsSRAcc}{\ensuremath{=0.7702}}
+\newcommand{\QwenPValVsInspUtil}{\ensuremath{=0.5102}}
+\newcommand{\QwenPValVsInspAcc}{\ensuremath{=0.1802}}
+\newcommand{\QwenPValVsPCUtil}{\ensuremath{=0.1887}}
+\newcommand{\QwenPValVsPCAcc}{\ensuremath{=0.7716}}
+\newcommand{\QwenAllRecon}{0.402 \ensuremath{\pm} 0.072}
+\newcommand{\QwenMathRecon}{0.472 \ensuremath{\pm} 0.099}
+\newcommand{\QwenCodeRecon}{0.240 \ensuremath{\pm} 0.101}
+\newcommand{\QwenAllOnline}{0.910 \ensuremath{\pm} 0.039}
+\newcommand{\QwenMathOnline}{0.933 \ensuremath{\pm} 0.041}
+\newcommand{\QwenCodeOnline}{0.891 \ensuremath{\pm} 0.076}
+\newcommand{\QwenAllProbeFull}{0.852 \ensuremath{\pm} 0.056}
+\newcommand{\QwenMathProbeFull}{0.875 \ensuremath{\pm} 0.074}
+\newcommand{\QwenCodeProbeFull}{0.846 \ensuremath{\pm} 0.095}
+\newcommand{\QwenAllProbeSem}{0.890 \ensuremath{\pm} 0.044}
+\newcommand{\QwenMathProbeSem}{0.889 \ensuremath{\pm} 0.058}
+\newcommand{\QwenCodeProbeSem}{0.792 \ensuremath{\pm} 0.092}
+\newcommand{\QwenAllEntropy}{0.898 \ensuremath{\pm} 0.039}
+\newcommand{\QwenMathEntropy}{0.950 \ensuremath{\pm} 0.035}
+\newcommand{\QwenCodeEntropy}{0.860 \ensuremath{\pm} 0.081}
+\newcommand{\QwenAllMargin}{0.893 \ensuremath{\pm} 0.040}
+\newcommand{\QwenMathMargin}{0.947 \ensuremath{\pm} 0.035}
+\newcommand{\QwenCodeMargin}{0.833 \ensuremath{\pm} 0.089}
+\newcommand{\MistralHiddenDim}{4096}
+\newcommand{\MistralStepWrong}{48}
+\newcommand{\MistralMathWrong}{26}
+\newcommand{\MistralCodeWrong}{22}
+\newcommand{\MistralEntTau}{1.535}
+\newcommand{\MistralProbeObs}{94}
+\newcommand{\MistralProbePos}{61}
+\newcommand{\MistralProbeNeg}{33}
+\newcommand{\MistralGreedyOverall}{29.4\%}
+\newcommand{\MistralGreedyMath}{31.6\%}
+\newcommand{\MistralGreedyCode}{26.7\%}
+\newcommand{\MistralGreedyTrap}{7.1\%}
+\newcommand{\MistralGreedyGens}{1.01}
+\newcommand{\MistralGreedyTokens}{86}
+\newcommand{\MistralGreedyInspects}{0.00}
+\newcommand{\MistralGreedyUtil}{-0.413}
+\newcommand{\MistralEntOverall}{27.9\%}
+\newcommand{\MistralEntMath}{28.9\%}
+\newcommand{\MistralEntCode}{26.7\%}
+\newcommand{\MistralEntTrap}{4.8\%}
+\newcommand{\MistralEntGens}{1.29}
+\newcommand{\MistralEntTokens}{133}
+\newcommand{\MistralEntInspects}{0.00}
+\newcommand{\MistralEntUtil}{-0.456}
+\newcommand{\MistralNPOverall}{36.8\%}
+\newcommand{\MistralNPMath}{39.5\%}
+\newcommand{\MistralNPCode}{33.3\%}
+\newcommand{\MistralNPTrap}{7.1\%}
+\newcommand{\MistralNPGens}{3.37}
+\newcommand{\MistralNPTokens}{661}
+\newcommand{\MistralNPInspects}{1.56}
+\newcommand{\MistralNPUtil}{-0.632}
+\newcommand{\MistralSCOverall}{30.9\%}
+\newcommand{\MistralSCMath}{34.2\%}
+\newcommand{\MistralSCCode}{26.7\%}
+\newcommand{\MistralSCTrap}{4.8\%}
+\newcommand{\MistralSCGens}{3.00}
+\newcommand{\MistralSCTokens}{531}
+\newcommand{\MistralSCInspects}{0.00}
+\newcommand{\MistralSCUtil}{-0.482}
+\newcommand{\MistralSROverall}{20.6\%}
+\newcommand{\MistralSRMath}{18.4\%}
+\newcommand{\MistralSRCode}{23.3\%}
+\newcommand{\MistralSRTrap}{4.8\%}
+\newcommand{\MistralSRGens}{3.03}
+\newcommand{\MistralSRTokens}{459}
+\newcommand{\MistralSRInspects}{0.00}
+\newcommand{\MistralSRUtil}{-0.690}
+\newcommand{\MistralInspOverall}{35.3\%}
+\newcommand{\MistralInspMath}{39.5\%}
+\newcommand{\MistralInspCode}{30.0\%}
+\newcommand{\MistralInspTrap}{9.5\%}
+\newcommand{\MistralInspGens}{2.24}
+\newcommand{\MistralInspTokens}{435}
+\newcommand{\MistralInspInspects}{1.63}
+\newcommand{\MistralInspUtil}{-0.617}
+\newcommand{\MistralPearlPCOverall}{39.7\%}
+\newcommand{\MistralPearlPCMath}{44.7\%}
+\newcommand{\MistralPearlPCCode}{33.3\%}
+\newcommand{\MistralPearlPCTrap}{11.9\%}
+\newcommand{\MistralPearlPCGens}{2.91}
+\newcommand{\MistralPearlPCTokens}{603}
+\newcommand{\MistralPearlPCInspects}{1.54}
+\newcommand{\MistralPearlPCUtil}{-0.549}
+\newcommand{\MistralPearlProbeOverall}{38.2\%}
+\newcommand{\MistralPearlProbeMath}{44.7\%}
+\newcommand{\MistralPearlProbeCode}{30.0\%}
+\newcommand{\MistralPearlProbeTrap}{11.9\%}
+\newcommand{\MistralPearlProbeGens}{3.56}
+\newcommand{\MistralPearlProbeTokens}{717}
+\newcommand{\MistralPearlProbeInspects}{1.07}
+\newcommand{\MistralPearlProbeUtil}{-0.535}
+\newcommand{\MistralPValVsGreedyUtil}{\ensuremath{=0.1404}}
+\newcommand{\MistralPValVsGreedyAcc}{\ensuremath{=0.0711}}
+\newcommand{\MistralPValVsEntUtil}{\ensuremath{=0.4183}}
+\newcommand{\MistralPValVsEntAcc}{\ensuremath{=0.0654}}
+\newcommand{\MistralPValVsNPUtil}{\ensuremath{=0.2868}}
+\newcommand{\MistralPValVsNPAcc}{\ensuremath{=1.0000}}
+\newcommand{\MistralPValVsSCUtil}{\ensuremath{=0.5720}}
+\newcommand{\MistralPValVsSCAcc}{\ensuremath{=0.1830}}
+\newcommand{\MistralPValVsSRUtil}{\ensuremath{=0.1909}}
+\newcommand{\MistralPValVsSRAcc}{\ensuremath{=0.0035}}
+\newcommand{\MistralPValVsInspUtil}{\ensuremath{=0.1607}}
+\newcommand{\MistralPValVsInspAcc}{\ensuremath{=0.6237}}
+\newcommand{\MistralPValVsPCUtil}{\ensuremath{=0.9156}}
+\newcommand{\MistralPValVsPCAcc}{\ensuremath{=1.0000}}
+\newcommand{\MistralAllRecon}{0.573 \ensuremath{\pm} 0.077}
+\newcommand{\MistralMathRecon}{0.708 \ensuremath{\pm} 0.101}
+\newcommand{\MistralCodeRecon}{0.608 \ensuremath{\pm} 0.132}
+\newcommand{\MistralAllOnline}{0.903 \ensuremath{\pm} 0.047}
+\newcommand{\MistralMathOnline}{0.859 \ensuremath{\pm} 0.076}
+\newcommand{\MistralCodeOnline}{0.972 \ensuremath{\pm} 0.032}
+\newcommand{\MistralAllProbeFull}{0.898 \ensuremath{\pm} 0.050}
+\newcommand{\MistralMathProbeFull}{0.859 \ensuremath{\pm} 0.074}
+\newcommand{\MistralCodeProbeFull}{0.977 \ensuremath{\pm} 0.024}
+\newcommand{\MistralAllProbeSem}{0.746 \ensuremath{\pm} 0.074}
+\newcommand{\MistralMathProbeSem}{0.782 \ensuremath{\pm} 0.085}
+\newcommand{\MistralCodeProbeSem}{0.812 \ensuremath{\pm} 0.085}
+\newcommand{\MistralAllEntropy}{0.486 \ensuremath{\pm} 0.077}
+\newcommand{\MistralMathEntropy}{0.609 \ensuremath{\pm} 0.108}
+\newcommand{\MistralCodeEntropy}{0.392 \ensuremath{\pm} 0.108}
+\newcommand{\MistralAllMargin}{0.626 \ensuremath{\pm} 0.077}
+\newcommand{\MistralMathMargin}{0.734 \ensuremath{\pm} 0.098}
+\newcommand{\MistralCodeMargin}{0.750 \ensuremath{\pm} 0.124}

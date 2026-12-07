@@ -13,7 +13,7 @@ from causal import CounterfactualEstimator, PearlCausalEngine
 from mcts import CausalMCTS, build_q_features, build_v_features
 from pace import PaceController
 from resonance import ResonanceManifold
-from rls import ActionRLS, RLS
+from rls import ActionRLS, DualHiddenErrorRLS, RLS
 
 
 @dataclass
@@ -92,16 +92,18 @@ class PendingEpisode:
     traces: List[StepTrace]
     final_action_cost: float
     last_jev_score: Optional[float] = None
+    probe_observations: List[Tuple[np.ndarray, float]] = field(default_factory=list)
 
 
 class ActiveInferenceAgent:
-    SCHEMA_VERSION = 6
+    SCHEMA_VERSION = 7
 
-    def __init__(self, obs_dim: int = 23, max_steps: int = 6, epistemic_mode: str = "ig", inspect_cost: float = 0.05, step_cost: float = 0.05, seed: int = 42) -> None:
+    def __init__(self, obs_dim: int = 23, max_steps: int = 6, epistemic_mode: str = "ig", inspect_cost: float = 0.05, step_cost: float = 0.05, seed: int = 42, use_hidden_probe: bool = False) -> None:
         self.schema_version = self.SCHEMA_VERSION
         self.obs_dim = obs_dim
         self.arch = [obs_dim, max(12, obs_dim // 2), 6]
         self.inspect_cost = inspect_cost
+        self.use_hidden_probe = bool(use_hidden_probe)
         self.proj_matrix: Optional[np.ndarray] = None
         self.proj_hidden_size: Optional[int] = None
         self.h_mean: Optional[np.ndarray] = None
@@ -110,6 +112,7 @@ class ActiveInferenceAgent:
         self.rls = RLS(self.arch[-1] + 2, initial_variance=1.0, forgetting_factor=0.995)
         self.action_rls = ActionRLS(len(ALL_ACTIONS), dimension=12, initial_variance=1.0, forgetting_factor=0.992)
         self.conflict_rls = ActionRLS(len(ALL_ACTIONS), dimension=self.arch[-1] + 2, initial_variance=1.0, forgetting_factor=0.99)
+        self.hidden_probe = DualHiddenErrorRLS(prior_variance=2.0, forgetting_factor=0.992, max_window=256)
         self.pace = PaceController(initial_alpha=0.04, min_alpha=0.008, max_alpha=0.14, window=48)
         self.pearl = PearlCausalEngine(max_rows=350)
         self.cf_estimator = CounterfactualEstimator(len(ALL_ACTIONS), len(PearlCausalEngine.BACKDOOR_COLS))
@@ -197,6 +200,13 @@ class ActiveInferenceAgent:
         last = records[-1]
         records[-1] = (last[0], last[1], last[2], last[3], last[4], r - pending.final_action_cost, last[6], last[7])
         self._commit_episode_records(records, pending.traces)
+        if self.use_hidden_probe and pending.probe_observations:
+            fb_y = -1.0 if r > 0.0 else 1.0
+            obs_list = list(pending.probe_observations)
+            h_last, _ = obs_list[-1]
+            obs_list[-1] = (h_last, fb_y)
+            for h_obs, y_obs in obs_list:
+                self.hidden_probe.observe(h_obs, y_obs, update_mean=False)
         return pending
 
     def run_episode(
@@ -219,6 +229,11 @@ class ActiveInferenceAgent:
         episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]] = []
         obs_0 = outcome.observation.copy()
         step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]] = []
+        probe_observations: List[Tuple[np.ndarray, float]] = []
+        init_h = outcome.meta.get("hidden_state")
+        active_draft_h: Optional[np.ndarray] = None if init_h is None else np.asarray(init_h, dtype=np.float64).copy()
+        if self.use_hidden_probe and not eval_mode and active_draft_h is not None:
+            self.hidden_probe.observe_unlabeled(active_draft_h)
 
         for step in range(self.max_steps):
             recon_err = self.manifold.reconstruction_error()
@@ -229,14 +244,20 @@ class ActiveInferenceAgent:
                 self.manifold.set_alpha(alpha)
             else:
                 alpha = self.pace.current_alpha
-            conflict_sig = self.pace.standardized_surprise(recon_err)
+            if self.use_hidden_probe and active_draft_h is not None:
+                probe_pred = self.hidden_probe.predict(active_draft_h)
+                conflict_sig = float(math.tanh(probe_pred.value)) if probe_pred.ready else 0.0
+                ctrl_conflict = conflict_sig
+            else:
+                conflict_sig = self.pace.standardized_surprise(recon_err)
+                ctrl_conflict = recon_err
 
             z_top = self.manifold.top_state()
             rls_pred = self.rls.predict(build_v_features(z_top, conflict_sig, outcome.draft_status))
             jev_comp_cur = float(getattr(outcome, "jev_composite", 0.0))
             controls_c = np.array([
                 outcome.llm_entropy, outcome.llm_surprisal, outcome.logit_margin,
-                recon_err, temporal_err, outcome.draft_status, outcome.rep_ratio,
+                ctrl_conflict, temporal_err, outcome.draft_status, outcome.rep_ratio,
                 1.0 if outcome.has_web_evidence else 0.0, 1.0 if outcome.has_workspace else 0.0,
                 1.0 if outcome.has_memory_evidence else 0.0,
                 1.0 if outcome.has_candidate else 0.0, jev_comp_cur,
@@ -294,6 +315,13 @@ class ActiveInferenceAgent:
                 ))
 
             next_outcome = env.step(action)
+            pre_stop_is_ext = bool(next_outcome.is_external_obs)
+            pre_stop_h = next_outcome.meta.get("hidden_state")
+            if self.use_hidden_probe and action == ActionType.INSPECT and active_draft_h is not None:
+                if next_outcome.verifier_signal >= 0.9:
+                    probe_observations.append((active_draft_h.copy(), -1.0))
+                elif next_outcome.verifier_signal <= -0.9:
+                    probe_observations.append((active_draft_h.copy(), 1.0))
             self.manifold.settle(next_outcome.observation, prev_action_idx=int(action), prev_action_vec=encode_action_vec(action), advance_temporal=False)
             next_gen_energy = self.manifold.generative_prediction_energy()
             raw_delta_e = cur_gen_energy - next_gen_energy
@@ -352,6 +380,14 @@ class ActiveInferenceAgent:
                 step_r = terminal_r - action_cost
                 trace.step_reward = step_r
                 episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature, conflict_sig))
+                if self.use_hidden_probe:
+                    final_draft_h = (
+                        np.asarray(pre_stop_h, dtype=np.float64)
+                        if (action != ActionType.STOP and not pre_stop_is_ext and pre_stop_h is not None)
+                        else active_draft_h
+                    )
+                    if final_draft_h is not None:
+                        probe_observations.append((final_draft_h.copy(), -1.0 if solved else 1.0))
 
                 if defer_learning:
                     final_text = getattr(env, "current_draft", next_outcome.text)
@@ -360,6 +396,7 @@ class ActiveInferenceAgent:
                     self.pending_episode = PendingEpisode(
                         getattr(env, "task_prompt", ""), final_text, hit_lim, next_outcome.draft_status,
                         obs_0, step_transitions, episode_records, traces, action_cost, last_jev_score=last_jev,
+                        probe_observations=probe_observations,
                     )
                     if on_step is not None:
                         on_step(trace)
@@ -377,6 +414,9 @@ class ActiveInferenceAgent:
                         self.manifold.learn(prev_action_idx=act_idx, prev_action_vec=act_vec, plasticity_scale=eff_plast)
                     self.manifold.reset_state(reset_precision=False)
                     ret0 = self._commit_episode_records(episode_records, traces)
+                    if self.use_hidden_probe:
+                        for h_obs, y_obs in probe_observations:
+                            self.hidden_probe.observe(h_obs, y_obs, update_mean=False)
                     if on_step is not None:
                         on_step(trace)
                     return solved, ret0, traces
@@ -405,6 +445,10 @@ class ActiveInferenceAgent:
             episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature, conflict_sig))
             step_plast = 0.20 if next_outcome.verifier_signal < 0 else 1.0
             step_transitions.append((next_outcome.observation.copy(), int(action), encode_action_vec(action), step_plast, False))
+            if not pre_stop_is_ext and pre_stop_h is not None:
+                active_draft_h = np.asarray(pre_stop_h, dtype=np.float64).copy()
+                if self.use_hidden_probe and not eval_mode:
+                    self.hidden_probe.observe_unlabeled(active_draft_h)
             self.manifold.advance_temporal_state()
             cur_gen_energy, outcome = next_gen_energy, next_outcome
 

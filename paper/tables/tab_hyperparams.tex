@@ -13,6 +13,7 @@ Outcome-gated plasticity & $1.0$ if solved else $0.05$ (step: $0.20$ if $v<0$) \
 Pace controller $(\alpha_{\text{init}}, \alpha_{\min}, \alpha_{\max})$ & $(0.04, 0.008, 0.14)$, $W=48$, $b=0.20$ \\
 Precision bounds $[\Pi_{\min}, \Pi_{\max}]$ & $[0.10, 5.0]$, $\beta=\mathrm{clip}(\alpha_t, 0.01, 0.50)$ \\
 State / Action / Conflict RLS & $V\in\mathbb{R}^8$ ($\lambda=0.995$), $Q_a\in\mathbb{R}^{12}$ ($\lambda=0.992$), $C_a\in\mathbb{R}^8$ ($\lambda=0.99$) \\
+Online Dual Hidden Probe & $v_0=2.0$ ($\lambda_0=0.5$), $\gamma=0.992$, $M_{\max}=256$, $m_{\min}=6$ ($2\mathord{+}/2\mathord{-}$) \\
 MCTS rollouts \& PUCT constants & $N=45$, $c_{\text{uct}}=1.25$, $T_{\max}=6$, $\gamma=0.90$ \\
 Causal \& epistemic weights $(\alpha_c, w_{\text{ep}})$ & $(0.45, 0.35)$ \\
 Pearl window \& positivity threshold & $H_{\max}=350$, $\mathrm{cond}_{\text{switch}}=6.0$ \\

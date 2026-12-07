@@ -9,7 +9,7 @@
 Module & Core Mathematical Mechanism & Complexity / Role \\
 \midrule
 \texttt{resonance.py} & Line-search PC manifold + Laplace $\mathrm{IG}_s$ & $[d, \lfloor d/2 \rfloor, 6]$, $O(d^2)$ \\
-\texttt{rls.py} & Potter $\sqrt{\Sigma}$ RLS (prior-reverted) + NIG $\mathrm{IG}_\theta$ & $V(z_L,\tilde{\varepsilon}_0,d_t) \in \mathbb{R}^8$, $Q_a(\phi) \in \mathbb{R}^{12}$ \\
+\texttt{rls.py} & Potter $\sqrt{\Sigma}$ RLS + NIG $\mathrm{IG}_\theta$ + Dual Hidden RLS & $V \in \mathbb{R}^8, Q_a \in \mathbb{R}^{12}$, dual probe $O(m^2 d)$ \\
 \texttt{pace.py} & Quantile exceedance $\alpha_t$ + surprise $\tilde{\varepsilon}_0$ & Window $W=48$, band $b=0.20$ \\
 \texttt{causal.py} & Bayes-Ball, OOF AIPW $\mathrm{do}(a)$, multi-act SCM & $W \in \mathbb{R}^{18}$, OOF overlap guard \\
 \texttt{mcts.py} & AlphaZero PUCT + counterfactual priors + TD & $N=45$ rollouts, symbolic mask \\

@@ -3,7 +3,7 @@ PAPER_SEEDS ?= 15
 PAPER_TRAIN_EPS ?= 80
 PAPER_EVAL_EPS ?= 100
 PAPER_HF_MODEL ?=
-PAPER_HF_RESULTS ?= $(wildcard $(PAPER_DIR)/hf_results.json)
+PAPER_HF_RESULTS ?= $(PAPER_DIR)/hf_results_gemma4_12b.json,$(PAPER_DIR)/hf_results_qwen25_7b.json,$(PAPER_DIR)/hf_results_mistral_7b.json
 
 .PHONY: run paper paper-clean
 

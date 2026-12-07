@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import math
+from typing import List, Optional
 import numpy as np
 
 
@@ -84,3 +85,145 @@ class ActionRLS:
 
     def count(self, action_idx: int) -> int:
         return self.counts[action_idx]
+
+
+class DualHiddenErrorRLS:
+    """Exact dual-space Bayesian RLS error probe over centered final-norm hidden states.
+
+    Maintains a sliding weighted window of unit-norm hidden vectors ``h_unit`` and binary
+    error targets ``y_err in {-1.0, +1.0}`` (+1 = erroneous draft, -1 = verified/solved
+    draft), solving the primal ridge problem via its exact dual Cholesky factorization so
+    per-step cost is O(m^2 d) instead of O(d^3) with exact Woodbury posterior uncertainty.
+    """
+
+    def __init__(
+        self,
+        prior_variance: float = 2.0,
+        forgetting_factor: float = 0.992,
+        max_window: int = 256,
+        min_samples: int = 6,
+        min_per_class: int = 2,
+    ) -> None:
+        self.prior_variance = max(1e-6, float(prior_variance))
+        self.lam0 = 1.0 / self.prior_variance
+        self.forgetting_factor = float(forgetting_factor)
+        self.max_window = int(max_window)
+        self.min_samples = int(min_samples)
+        self.min_per_class = int(min_per_class)
+        self.reset()
+
+    def reset(self) -> None:
+        self.h_mean: Optional[np.ndarray] = None
+        self.h_count: int = 0
+        self.h_buf: List[np.ndarray] = []
+        self.y_buf: List[float] = []
+        self.n_pos: int = 0
+        self.n_neg: int = 0
+        self.beta: Optional[np.ndarray] = None
+        self.beta_0: float = 0.0
+        self.X_tilde: Optional[np.ndarray] = None
+        self.chol_L: Optional[np.ndarray] = None
+        self.sqrt_w: Optional[np.ndarray] = None
+        self.noise_var: float = 1.0
+        self.eff_dof: float = 0.0
+
+    @property
+    def ready(self) -> bool:
+        return (
+            len(self.y_buf) >= self.min_samples
+            and self.n_pos >= self.min_per_class
+            and self.n_neg >= self.min_per_class
+            and self.beta is not None
+            and self.h_mean is not None
+        )
+
+    def observe_unlabeled(self, h_unit: np.ndarray) -> None:
+        """Update running Welford mean on unit-norm hidden vector without mutating supervised buffers."""
+        h = np.asarray(h_unit, dtype=np.float64)
+        if h.ndim != 1 or not np.all(np.isfinite(h)):
+            raise ValueError("DualHiddenErrorRLS: non-finite or non-1D hidden state")
+        if self.h_mean is None:
+            self.h_mean = h.copy()
+            self.h_count = 1
+        else:
+            if h.shape != self.h_mean.shape:
+                raise ValueError(f"DualHiddenErrorRLS: shape mismatch {h.shape} vs {self.h_mean.shape}")
+            self.h_count += 1
+            self.h_mean += (h - self.h_mean) / float(self.h_count)
+
+    def _refit(self) -> None:
+        m = len(self.y_buf)
+        if m < 2 or self.h_mean is None:
+            return
+        H = np.asarray(self.h_buf, dtype=np.float64)
+        y = np.asarray(self.y_buf, dtype=np.float64)
+        X_tilde = H - self.h_mean[None, :]
+        exps = np.arange(m - 1, -1, -1, dtype=np.float64)
+        w = np.power(self.forgetting_factor, exps)
+        s = np.sqrt(w)
+        K = X_tilde @ X_tilde.T + 1.0
+        A = np.outer(s, s) * K
+        A[np.diag_indices(m)] += self.lam0
+
+        L = None
+        for jitter in (0.0, 1e-8, 1e-6):
+            try:
+                A_try = A if jitter == 0.0 else (A + jitter * np.eye(m, dtype=np.float64))
+                L = np.linalg.cholesky(A_try)
+                break
+            except np.linalg.LinAlgError:
+                continue
+        if L is None:
+            return
+
+        u = np.linalg.solve(L, s * y)
+        alpha_tilde = np.linalg.solve(L.T, u)
+        alpha = s * alpha_tilde
+
+        self.beta = X_tilde.T @ alpha
+        self.beta_0 = float(np.sum(alpha))
+        self.X_tilde = X_tilde
+        self.chol_L = L
+        self.sqrt_w = s
+        preds = K @ alpha
+        resid = y - preds
+        self.eff_dof = float(np.sum(w))
+        self.noise_var = (1.0 + float(np.sum(w * resid * resid))) / (2.0 + self.eff_dof)
+
+    def observe(self, h_unit: np.ndarray, y_err: float, update_mean: bool = True) -> float:
+        h = np.asarray(h_unit, dtype=np.float64)
+        if h.ndim != 1 or not np.all(np.isfinite(h)) or not math.isfinite(y_err):
+            raise ValueError("DualHiddenErrorRLS: invalid observation")
+        pred_before = self.predict(h)
+        innovation = float(y_err) - (pred_before.value if pred_before.ready else 0.0)
+        if update_mean or self.h_mean is None:
+            self.observe_unlabeled(h)
+        elif h.shape != self.h_mean.shape:
+            raise ValueError(f"DualHiddenErrorRLS: shape mismatch {h.shape} vs {self.h_mean.shape}")
+
+        self.h_buf.append(h.copy())
+        self.y_buf.append(float(y_err))
+        if len(self.y_buf) > self.max_window:
+            self.h_buf.pop(0)
+            self.y_buf.pop(0)
+        self.n_pos = sum(1 for v in self.y_buf if v > 0.0)
+        self.n_neg = sum(1 for v in self.y_buf if v < 0.0)
+        if len(self.y_buf) >= 2:
+            self._refit()
+        return innovation
+
+    def predict(self, h_unit: np.ndarray) -> RLSPrediction:
+        if not self.ready or self.h_mean is None or self.beta is None or self.X_tilde is None or self.chol_L is None or self.sqrt_w is None:
+            return RLSPrediction(0.0, 0.0, 0.0, 0.0, False)
+        h = np.asarray(h_unit, dtype=np.float64)
+        if h.shape != self.h_mean.shape or not np.all(np.isfinite(h)):
+            return RLSPrediction(0.0, 0.0, 0.0, 0.0, False)
+        h_tilde = h - self.h_mean
+        forecast = float(self.beta_0 + np.dot(self.beta, h_tilde))
+        k = self.X_tilde @ h_tilde + 1.0
+        v = np.linalg.solve(self.chol_L, self.sqrt_w * k)
+        quad = max(0.0, (1.0 + float(np.dot(h_tilde, h_tilde)) - float(np.dot(v, v))) / self.lam0)
+        leverage = 1.0 + quad
+        ig_theta = 0.5 * math.log(max(1.0, leverage))
+        scale = math.sqrt(max(0.0, self.noise_var * leverage))
+        return RLSPrediction(forecast, scale, ig_theta, 2.0 * self.eff_dof, True)

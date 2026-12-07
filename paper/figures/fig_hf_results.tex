@@ -1,56 +1,54 @@
 \begin{figure*}[t]
 \centering
-\begin{subfigure}[t]{0.49\textwidth}
+\begin{subfigure}[t]{0.47\textwidth}
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-    width=\textwidth, height=5.1cm,
+    width=\textwidth, height=5.3cm,
     xlabel={False Positive Rate},
     ylabel={True Positive Rate},
     xmin=0, xmax=1, ymin=0, ymax=1.02,
-    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    legend style={at={(0.97,0.54)}, anchor=east, font=\tiny, fill=white, fill opacity=0.92, draw=black!30, row sep=-1pt},
     grid=both, grid style={dashed, gray!25},
 ]
-\addplot[blue!75!black, very thick] table[x=fpr, y=tpr_gated]{data/hf_roc.dat};
-\addplot[purple!75!black, thick, dashdotted] table[x=fpr, y=tpr_ungated]{data/hf_roc.dat};
-\addplot[teal!75!black, thick] table[x=fpr, y=tpr_probe]{data/hf_roc.dat};
-\addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/hf_roc.dat};
-\addplot[gray!70, thin, densely dotted, domain=0:1] {x};
-\legend{PC $\varepsilon_0$ (Gated), PC $\varepsilon_0$ (Ungated), Linear Probe (3840-D), Token Entropy $H$, Chance}
+\addplot[teal!75!black, very thick] table[x=fpr, y=tpr_online_math]{data/hf_roc.dat};
+\addplot[blue!75!black, very thick] table[x=fpr, y=tpr_online_code]{data/hf_roc.dat};
+\addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent_math]{data/hf_roc.dat};
+\addplot[purple!75!black, thick, dashed] table[x=fpr, y=tpr_ent_code]{data/hf_roc.dat};
+\addplot[gray!75!black, thick, dotted] table[x=fpr, y=tpr_pc_math]{data/hf_roc.dat};
+\addplot[red!75!black, thick, dashdotted] table[x=fpr, y=tpr_pc_code]{data/hf_roc.dat};
+\addplot[gray!50, thin, densely dotted, domain=0:1] {x};
+\legend{Online Dual-RLS (Math), Online Dual-RLS (Code), Entropy $H$ (Math), Entropy $H$ (Code), PC $\varepsilon_0$ (Math), PC $\varepsilon_0$ (Code), Chance}
 \end{axis}
 \end{tikzpicture}
-\caption{Math-only Step-0 mistake ROC ($n=\HFNTestMath$, identical System-1 prompt).}
+\caption{Math-only ($n=\HFNTestMath$) and code-only ($n=\HFNTestCode$) mistake ROC on \HFModelName.}
 \end{subfigure}
 \hfill
-\begin{subfigure}[t]{0.49\textwidth}
+\begin{subfigure}[t]{0.51\textwidth}
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-    width=\textwidth, height=5.1cm,
-    xlabel={Average Generated Tokens per Task},
-    ylabel={Held-Out Accuracy (\%)},
-    xmin=-20, xmax=450, ymin=62, ymax=108,
-    xtick={0, 100, 200, 300, 400},
-    ymajorgrids=true, xmajorgrids=true, grid style={dashed, gray!25},
+    ybar,
+    width=\textwidth, height=5.3cm,
+    bar width=4.2pt,
+    ymin=-0.81, ymax=0.65,
+    ylabel={Held-Out Net Utility},
+    xtick={1,2,3,4,5,6,7,8},
+    xticklabels={Greedy, Ent-Gate, Prior, Self-Con, Self-Ref, Insp-1st, Pearl-PC, Pearl-Pr},
+    xticklabel style={rotate=32, anchor=east, font=\scriptsize},
+    enlarge x limits=0.10,
+    ymajorgrids=true, grid style={dashed, gray!25},
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=-1, font=\scriptsize, draw=none, fill=none},
 ]
-\addplot[only marks, mark=o, mark size=3.3pt, gray!75!black] coordinates {(43.7, 70.00)};
-\node[font=\scriptsize, gray!75!black, anchor=west, xshift=4pt] at (axis cs:43.7, 70.00) {Greedy (+0.40)};
-\addplot[only marks, mark=diamond*, mark size=3.3pt, red!75!black] coordinates {(105.2, 95.00)};
-\node[font=\scriptsize, red!75!black, anchor=east, xshift=-4pt, align=right] at (axis cs:105.2, 95.00) {Inspect-1st\\(+0.69)};
-\addplot[only marks, mark=pentagon*, mark size=3.3pt, purple!75!black] coordinates {(118.6, 96.67)};
-\node[font=\scriptsize, purple!75!black, anchor=south, yshift=4pt] at (axis cs:118.6, 96.67) {Neural-Prior (+0.72)};
-\addplot[only marks, mark=halfcircle*, mark size=3.3pt, brown!75!black] coordinates {(120.2, 90.00)};
-\node[font=\scriptsize, brown!75!black, anchor=north, yshift=-4pt] at (axis cs:120.2, 90.00) {Ent-Gated (+0.78)};
-\addplot[only marks, mark=star, mark size=3.3pt, blue!75!black] coordinates {(133.6, 95.00)};
-\node[font=\scriptsize, blue!75!black, anchor=west, xshift=5pt] at (axis cs:133.6, 95.00) {Pearl-IG (+0.85)};
-\addplot[only marks, mark=square*, mark size=3.3pt, orange!80!black] coordinates {(369.0, 95.00)};
-\node[font=\scriptsize, orange!80!black, anchor=north, yshift=-4pt] at (axis cs:369.0, 95.00) {Self-Cons. (+0.80)};
-\addplot[only marks, mark=triangle*, mark size=3.3pt, teal!75!black] coordinates {(383.3, 100.00)};
-\node[font=\scriptsize, teal!75!black, anchor=east, xshift=-5pt] at (axis cs:383.3, 100.00) {Self-Refine (+0.90)};
+\draw[gray!65, thin] (axis cs:0.4,0) -- (axis cs:8.6,0);
+\addplot+[ybar, fill=blue!70!black, draw=blue!85!black] table[x=idx, y=m0]{data/hf_cross_util.dat};
+\addplot+[ybar, fill=teal!70!black, draw=teal!85!black] table[x=idx, y=m1]{data/hf_cross_util.dat};
+\addplot+[ybar, fill=orange!80!black, draw=orange!90!black] table[x=idx, y=m2]{data/hf_cross_util.dat};
+\legend{Gemma-4-12B, Qwen2.5-7B, Mistral-7B}
 \end{axis}
 \end{tikzpicture}
-\caption{Accuracy vs.\ token budget (labels show Net Utility; $N=\HFNTest$).}
+\caption{Cross-family Net Utility ($N=\HFNTest$/model; $c_{\text{insp}}=0.16$).}
 \end{subfigure}
-\caption{Live held-out evaluation on \HFModelName. Left: Confound-free math-only Step-0 error ROC curves. Right: End-to-end accuracy versus average generated tokens and decision-theoretic Net Utility across all 7 policies.}
+\caption{Cross-model closed-loop evaluation. Left: On \HFModelName, online trajectory-supervised \texttt{DualHiddenErrorRLS} separates Step-0 mistakes on both math and hard code while unsupervised PC error stays inverted. Right: Held-out Net Utility across all 8 policies and \HFNumModels\ open-weight model families.}
 \label{fig:hf_results}
 \end{figure*}

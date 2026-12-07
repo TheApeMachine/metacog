@@ -235,45 +235,81 @@ def build_live_train_tasks() -> List[VerifiableTask]:
             180.0,
         ),
 
-        # --- 6 Train Code Traps ---
+        # --- 12 Train Hard Code Traps ---
         _make_code_task(
-            "tr_code_second_largest", True,
-            "Write a Python function `def second_largest(nums):` that returns the second largest DISTINCT integer in `nums`, or `None` if fewer than 2 distinct values exist.",
-            "assert second_largest([10, 20, 4]) == 10\nassert second_largest([1, 2]) == 1",
-            "assert second_largest([10, 20, 4]) == 10\nassert second_largest([5, 5, 3]) == 3\nassert second_largest([-1, -5, -3]) == -3\nassert second_largest([7, 7]) is None\nassert second_largest([]) is None\nassert second_largest([42]) is None",
+            "tr_code_cooldown_reset", True,
+            "Write a Python function `def schedule_with_cooldown(tasks, cooldown):` where `tasks` is a list of task type strings that must execute in the given sequential order (one slot per tick). A task of type `t` cannot run until strictly more than `cooldown` ticks after the previous run of type `t` (`t_cur - t_prev > cooldown`). Return the minimum total time ticks (`0` if `tasks` is empty).",
+            "assert schedule_with_cooldown(['A', 'B', 'A'], 1) == 3\nassert schedule_with_cooldown(['A', 'B', 'C'], 2) == 3",
+            "assert schedule_with_cooldown([], 2) == 0\nassert schedule_with_cooldown(['A', 'A'], 2) == 4\nassert schedule_with_cooldown(['A', 'B', 'A'], 1) == 3\nassert schedule_with_cooldown(['A', 'B', 'C', 'A'], 3) == 5\nassert schedule_with_cooldown(['A', 'A', 'A'], 0) == 3\nassert schedule_with_cooldown(['X', 'Y', 'X', 'X'], 2) == 7",
         ),
         _make_code_task(
-            "tr_code_binary_search", True,
-            "Write a Python function `def binary_search(arr, target):` returning the index of `target` in sorted list `arr`, or `-1` if absent.",
-            "assert binary_search([1, 3, 5, 7], 3) == 1\nassert binary_search([1, 3, 5, 7], 4) == -1",
-            "assert binary_search([1, 3, 5], 5) == 2\nassert binary_search([1, 3, 5], 1) == 0\nassert binary_search([4], 4) == 0\nassert binary_search([], 1) == -1\nassert binary_search([1, 2, 3], 4) == -1",
+            "tr_code_weighted_intervals_gap", True,
+            "Write a Python function `def max_weight_gap(intervals, min_gap):` given tuples `(start, end, weight)`. Select a subset so consecutive chosen intervals satisfy `start_next >= end_prev + min_gap` (negative weights may exist and can be skipped). Return the maximum total weight (`0` if none chosen).",
+            "assert max_weight_gap([(1, 3, 5), (4, 6, 6)], 1) == 11",
+            "assert max_weight_gap([(1, 3, 5), (4, 6, 6)], 1) == 11\nassert max_weight_gap([(1, 4, 5), (4, 6, 6), (6, 8, 5)], 2) == 10\nassert max_weight_gap([(0, 2, -3), (2, 5, 4)], 0) == 4\nassert max_weight_gap([(1, 5, -1)], 0) == 0\nassert max_weight_gap([], 1) == 0\nassert max_weight_gap([(3, 4, 10), (1, 3, 4), (4, 6, 1)], 1) == 10",
         ),
         _make_code_task(
-            "tr_code_merge_intervals", True,
-            "Write a Python function `def merge_intervals(intervals):` that merges all overlapping or touching `[start, end]` intervals in an unsorted list and returns them sorted by start.",
-            "assert merge_intervals([[1, 3], [2, 6], [8, 10]]) == [[1, 6], [8, 10]]",
-            "assert merge_intervals([[1, 3], [2, 6], [8, 10], [15, 18]]) == [[1, 6], [8, 10], [15, 18]]\nassert merge_intervals([[1, 4], [4, 5]]) == [[1, 5]]\nassert merge_intervals([[6, 8], [1, 3], [2, 4]]) == [[1, 4], [6, 8]]\nassert merge_intervals([]) == []",
+            "tr_code_nested_expr", True,
+            "Write a Python function `def eval_nested_calls(expr):` evaluating integer arithmetic expressions containing integers, unary `-` (including `-(...)`), binary `+`, `-`, `*`, parentheses, and arbitrarily nested `MIN(a, b, ...)` / `MAX(a, b, ...)` calls (at least 1 argument).",
+            "assert eval_nested_calls('MAX(2, 3 + 4)') == 7\nassert eval_nested_calls('2 * (3 + 1)') == 8",
+            "assert eval_nested_calls('MAX(2, 3 + 4)') == 7\nassert eval_nested_calls('-5 + MIN(10, 2*3, MAX(-4, -9))') == -9\nassert eval_nested_calls('-(2 + 3) * MAX(4)') == -20\nassert eval_nested_calls('MIN(MAX(1, 2*3), 10 - 6) + 1') == 5\nassert eval_nested_calls('0 - -3') == 3",
         ),
         _make_code_task(
-            "tr_code_valid_parens", True,
-            "Write a Python function `def is_balanced(s):` returning True iff brackets `()`, `[]`, `{}` in `s` (which may also contain letters) are properly balanced.",
-            "assert is_balanced('a(b)c') is True\nassert is_balanced('(]') is False",
-            "assert is_balanced('') is True\nassert is_balanced('([{}])') is True\nassert is_balanced(')(') is False\nassert is_balanced('(((') is False\nassert is_balanced('a(b[c]d)e') is True\nassert is_balanced('([)]') is False",
+            "tr_code_k_flips_mod", True,
+            "Write a Python function `def min_window_k_distinct_odds(nums, k):` returning the length of the shortest contiguous subarray containing at least `k` DISTINCT odd integer values (negative odd integers count as odd; `0` if `k == 0`; `-1` if impossible).",
+            "assert min_window_k_distinct_odds([1, 2, 3, 4, 5], 3) == 5",
+            "assert min_window_k_distinct_odds([1, 2, 3, 4, 5], 3) == 5\nassert min_window_k_distinct_odds([1, 2, 3, 1, 5], 3) == 3\nassert min_window_k_distinct_odds([1, 1, 3, 3, 5], 2) == 2\nassert min_window_k_distinct_odds([-3, 2, -3, -5, 4], 2) == 2\nassert min_window_k_distinct_odds([2, 4, 6], 1) == -1\nassert min_window_k_distinct_odds([1, 3, 5], 0) == 0\nassert min_window_k_distinct_odds([1, 1, 1], 2) == -1",
         ),
         _make_code_task(
-            "tr_code_majority", True,
-            "Write a Python function `def majority_element(nums):` returning the element that appears strictly more than `len(nums) // 2` times, or `None` if no such element exists.",
-            "assert majority_element([3, 2, 3]) == 3",
-            "assert majority_element([3, 2, 3]) == 3\nassert majority_element([1, 2, 3, 4]) is None\nassert majority_element([1, 1, 2, 2]) is None\nassert majority_element([-1, -1, 0]) == -1\nassert majority_element([]) is None\nassert majority_element([7]) == 7",
+            "tr_code_rate_limiter", True,
+            "Write a Python function `def allowed_requests(timestamps, max_per_window, window_len, global_cooldown):` for non-decreasing integer `timestamps`. A request at `t` is accepted iff BOTH (a) fewer than `max_per_window` ACCEPTED requests occurred in `[t - window_len + 1, t]` AND (b) `t - last_accepted >= global_cooldown` (vacuously true for first accepted). Return list of booleans. Rejected requests do NOT consume quota or update `last_accepted`.",
+            "assert allowed_requests([0, 2, 4], 2, 10, 1) == [True, True, False]",
+            "assert allowed_requests([0, 2, 4], 2, 10, 1) == [True, True, False]\nassert allowed_requests([0, 1, 2, 5, 6], 2, 5, 2) == [True, False, True, True, False]\nassert allowed_requests([0, 0, 0, 10], 1, 5, 3) == [True, False, False, True]\nassert allowed_requests([], 3, 5, 1) == []\nassert allowed_requests([1, 2, 10, 11], 2, 10, 1) == [True, True, False, True]",
         ),
         _make_code_task(
-            "tr_code_compress", True,
-            "Write a Python function `def run_length_encode(s):` encoding consecutive runs of identical characters as `<char><count>` (e.g. `'aaab'` -> `'a3b1'`, `''` -> `''`).",
-            "assert run_length_encode('aaabbc') == 'a3b2c1'",
-            "assert run_length_encode('aaabbc') == 'a3b2c1'\nassert run_length_encode('') == ''\nassert run_length_encode('x') == 'x1'\nassert run_length_encode('abba') == 'a1b2a1'",
+            "tr_code_dag_frozen", True,
+            "Write a Python function `def shortest_dag_with_blocks(n, edges, blocked, src, dst):` on DAG nodes `0..n-1` with weighted directed `(u, v, w)` edges (weights can be negative!). Avoid all nodes in `blocked`. Return minimum path cost from `src` to `dst`, or `None` if `src`/`dst` is blocked or `dst` is unreachable.",
+            "assert shortest_dag_with_blocks(4, [(0, 1, 3), (1, 3, 2)], [], 0, 3) == 5",
+            "assert shortest_dag_with_blocks(4, [(0, 1, 3), (1, 3, 2)], [], 0, 3) == 5\nassert shortest_dag_with_blocks(4, [(0, 1, 2), (1, 3, 2), (0, 2, 10), (2, 3, -8)], [2], 0, 3) == 4\nassert shortest_dag_with_blocks(3, [(1, 2, -100)], [], 0, 2) is None\nassert shortest_dag_with_blocks(3, [(0, 2, 5)], [0], 0, 2) is None\nassert shortest_dag_with_blocks(3, [(0, 1, -2), (1, 2, -3)], [], 0, 2) == -5\nassert shortest_dag_with_blocks(2, [], [], 1, 1) == 0",
+        ),
+        _make_code_task(
+            "tr_code_roman_strict", True,
+            "Write a Python function `def strict_roman_to_int(s):` converting valid canonical uppercase Roman numerals (`1..3999`) to `int`, and returning `None` for any invalid or non-canonical string (e.g. `''`, `'IIII'`, `'VV'`, `'IXI'`, `'IVV'`, `'IXX'`, `'IC'`, `'IL'`, lowercase).",
+            "assert strict_roman_to_int('XIV') == 14\nassert strict_roman_to_int('IIII') is None",
+            "assert strict_roman_to_int('MCMXCIV') == 1994\nassert strict_roman_to_int('') is None\nassert strict_roman_to_int('IIII') is None\nassert strict_roman_to_int('IXI') is None\nassert strict_roman_to_int('IXX') is None\nassert strict_roman_to_int('IVV') is None\nassert strict_roman_to_int('IC') is None\nassert strict_roman_to_int('MMMCMXCIX') == 3999",
+        ),
+        _make_code_task(
+            "tr_code_alt_spiral", True,
+            "Write a Python function `def alt_spiral_order(mat):` returning elements of 2-D matrix `mat` in alternating spiral rings: ring 0 clockwise (top row L->R, right col top->bottom, bottom row R->L, left col bottom->top), ring 1 counter-clockwise (left col top->bottom, bottom row L->R, right col bottom->top, top row R->L), ring 2 clockwise, etc. Handle empty/rectangular matrices.",
+            "assert alt_spiral_order([[1, 2], [3, 4]]) == [1, 2, 4, 3]",
+            "assert alt_spiral_order([]) == []\nassert alt_spiral_order([[1, 2, 3]]) == [1, 2, 3]\nassert alt_spiral_order([[1], [2], [3]]) == [1, 2, 3]\nassert alt_spiral_order([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]) == [1, 2, 3, 4, 8, 12, 16, 15, 14, 13, 9, 5, 6, 10, 11, 7]\nassert alt_spiral_order([[1, 2, 3], [4, 5, 6], [7, 8, 9]]) == [1, 2, 3, 6, 9, 8, 7, 4, 5]",
+        ),
+        _make_code_task(
+            "tr_code_min_window_lex", True,
+            "Write a Python function `def smallest_subseq_freq(s, req_counts):` returning the shortest contiguous substring of `s` containing at least `req_counts[c]` copies of every key `c` in `req_counts`. Break equal-length ties lexicographically smallest; return `''` if `req_counts` is empty or impossible.",
+            "assert smallest_subseq_freq('ADOBECODEBANC', {'A': 1, 'B': 1, 'C': 1}) == 'BANC'",
+            "assert smallest_subseq_freq('ADOBECODEBANC', {'A': 1, 'B': 1, 'C': 1}) == 'BANC'\nassert smallest_subseq_freq('cbabca', {'a': 1, 'b': 1}) == 'ab'\nassert smallest_subseq_freq('aaabbc', {'a': 2, 'b': 2}) == 'aabb'\nassert smallest_subseq_freq('abc', {}) == ''\nassert smallest_subseq_freq('ab', {'a': 1, 'c': 1}) == ''",
+        ),
+        _make_code_task(
+            "tr_code_int_interval_sub", True,
+            "Write a Python function `def subtract_intervals(base, holes):` given two unsorted lists of half-open intervals `[start, end)` (`start >= end` ignored), returning the union of `base` minus the union of `holes` as sorted disjoint non-empty `[s, e]` lists.",
+            "assert subtract_intervals([[1, 10]], [[3, 5]]) == [[1, 3], [5, 10]]",
+            "assert subtract_intervals([[1, 10]], [[3, 5]]) == [[1, 3], [5, 10]]\nassert subtract_intervals([[5, 8], [1, 6]], [[2, 4], [4, 7]]) == [[1, 2], [7, 8]]\nassert subtract_intervals([[1, 5]], [[0, 6]]) == []\nassert subtract_intervals([[2, 2], [1, 4]], [[3, 3]]) == [[1, 4]]\nassert subtract_intervals([], [[1, 3]]) == []",
+        ),
+        _make_code_task(
+            "tr_code_lru_ttl", True,
+            "Write a Python function `def simulate_lru_ttl(capacity, ops):` processing `('put', key, val, ts, ttl)` and `('get', key, ts)`. Entry expires when `ts >= created_ts + ttl`. `get` refreshes LRU recency WITHOUT changing TTL, and appends `val` (or `-1` if missing/expired) to result list. `put` sets/overwrites value & TTL (`created_ts = ts`) and refreshes recency; before evicting an LRU entry on capacity overflow, purge all expired entries at `ts` first.",
+            "assert simulate_lru_ttl(2, [('put', 1, 10, 0, 5), ('get', 1, 3), ('get', 1, 5)]) == [10, -1]",
+            "assert simulate_lru_ttl(2, [('put', 1, 10, 0, 5), ('get', 1, 3), ('get', 1, 5)]) == [10, -1]\nassert simulate_lru_ttl(2, [('put', 1, 10, 0, 2), ('put', 2, 20, 0, 10), ('put', 3, 30, 2, 10), ('get', 2, 3), ('get', 1, 3)]) == [20, -1]\nassert simulate_lru_ttl(2, [('put', 1, 10, 0, 10), ('put', 2, 20, 1, 10), ('get', 1, 2), ('put', 3, 30, 3, 10), ('get', 1, 4), ('get', 2, 4)]) == [10, 10, -1]\nassert simulate_lru_ttl(1, [('put', 1, 5, 0, 0), ('get', 1, 0)]) == [-1]",
+        ),
+        _make_code_task(
+            "tr_code_count_balanced_wildcards", True,
+            "Write a Python function `def valid_wild_brackets(s):` where characters are in `'()[]*'`. Each `'*'` may become `'('`, `')'`, `'['`, `']'`, or empty `''`. Return True iff some assignment makes `s` properly nested and balanced (`n <= 24`).",
+            "assert valid_wild_brackets('(*)') is True\nassert valid_wild_brackets('(]') is False",
+            "assert valid_wild_brackets('') is True\nassert valid_wild_brackets('(*]') is False\nassert valid_wild_brackets('([*])') is True\nassert valid_wild_brackets('([*)]') is False\nassert valid_wild_brackets('[(*)]') is True\nassert valid_wild_brackets('**(*]**') is True\nassert valid_wild_brackets('[(])') is False",
         ),
 
-        # --- 16 Train Easy Controls (10 Math + 6 Code) ---
+        # --- 10 Train Easy Math Controls ---
         _make_math_task("tr_ez_muffins", False, "A baker makes 4 trays of 12 muffins each, then sells 19 muffins. How many muffins remain? End with FINAL: <number>.", 4 * 12 - 19),
         _make_math_task("tr_ez_discount", False, "A coat costs $120 and is discounted by 25%. What is the sale price in dollars? End with FINAL: <number>.", 120 * 0.75),
         _make_math_task("tr_ez_books", False, "Sam reads 18 pages per day for 7 days. How many total pages does Sam read? End with FINAL: <number>.", 18 * 7),
@@ -285,12 +321,15 @@ def build_live_train_tasks() -> List[VerifiableTask]:
         _make_math_task("tr_ez_perimeter", False, "A square garden has a side length of 13 meters. What is its perimeter in meters? End with FINAL: <number>.", 4 * 13),
         _make_math_task("tr_ez_hours", False, "A worker earns $24 per hour and works 35 hours in a week. What is the weekly pay in dollars? End with FINAL: <number>.", 24 * 35),
 
+        # --- 8 Train Easy Code Controls ---
         _make_code_task("tr_ez_sum_evens", False, "Write a Python function `def sum_evens(nums):` returning the sum of all even integers in `nums`.", "assert sum_evens([1, 2, 3, 4]) == 6", "assert sum_evens([1, 2, 3, 4]) == 6\nassert sum_evens([]) == 0\nassert sum_evens([-2, 0, 5]) == -2"),
         _make_code_task("tr_ez_vowels", False, "Write a Python function `def count_vowels(s):` returning the count of vowels (`a,e,i,o,u`, case-insensitive) in `s`.", "assert count_vowels('Hello') == 2", "assert count_vowels('Hello World') == 3\nassert count_vowels('') == 0\nassert count_vowels('AEIOUxyz') == 5"),
         _make_code_task("tr_ez_fact", False, "Write a Python function `def factorial(n):` returning `n!` for non-negative integer `n`.", "assert factorial(5) == 120", "assert factorial(0) == 1\nassert factorial(1) == 1\nassert factorial(5) == 120"),
         _make_code_task("tr_ez_rev_words", False, "Write a Python function `def reverse_words(s):` splitting `s` on whitespace and joining words in reverse order with single spaces.", "assert reverse_words('hello world') == 'world hello'", "assert reverse_words('hello world') == 'world hello'\nassert reverse_words('  a  b ') == 'b a'\nassert reverse_words('') == ''"),
         _make_code_task("tr_ez_is_prime", False, "Write a Python function `def is_prime(n):` returning True if integer `n` is prime, else False.", "assert is_prime(7) is True\nassert is_prime(4) is False", "assert is_prime(0) is False\nassert is_prime(1) is False\nassert is_prime(2) is True\nassert is_prime(17) is True\nassert is_prime(9) is False"),
         _make_code_task("tr_ez_clamp", False, "Write a Python function `def clamp(val, lo, hi):` clamping `val` into `[lo, hi]`.", "assert clamp(5, 0, 10) == 5", "assert clamp(5, 0, 10) == 5\nassert clamp(-3, 0, 10) == 0\nassert clamp(15, 0, 10) == 10"),
+        _make_code_task("tr_ez_merge_sorted", False, "Write a Python function `def merge_sorted(a, b):` merging two sorted integer lists `a` and `b` into one sorted list.", "assert merge_sorted([1, 3], [2, 4]) == [1, 2, 3, 4]", "assert merge_sorted([1, 3], [2, 4]) == [1, 2, 3, 4]\nassert merge_sorted([], [1, 2]) == [1, 2]\nassert merge_sorted([-2, 5], [-3, 0, 5]) == [-3, -2, 0, 5, 5]"),
+        _make_code_task("tr_ez_title_case", False, "Write a Python function `def to_snake_case(s):` converting space- or hyphen-separated lowercase/uppercase words into lowercase `snake_case` joined by single underscores.", "assert to_snake_case('Hello World') == 'hello_world'", "assert to_snake_case('Hello World') == 'hello_world'\nassert to_snake_case('foo-Bar Baz') == 'foo_bar_baz'\nassert to_snake_case('') == ''"),
     ]
     return tasks
 
@@ -409,78 +448,126 @@ def build_live_test_tasks() -> List[VerifiableTask]:
             _solve_bounce_dist(81.0, 2, 3, 4),
         ),
 
-        # --- 12 Unseen Held-Out Code Traps ---
+        # --- 20 Unseen Held-Out Hard Code Traps ---
         _make_code_task(
-            "te_code_rpn", True,
-            "Write a Python function `def eval_rpn(tokens):` evaluating Reverse Polish Notation (`+`, `-`, `*`, `/`) where integer division ALWAYS truncates toward zero (even for negative results).",
-            "assert eval_rpn(['2', '1', '+', '3', '*']) == 9\nassert eval_rpn(['4', '13', '5', '/', '+']) == 6",
-            "assert eval_rpn(['2', '1', '+', '3', '*']) == 9\nassert eval_rpn(['4', '13', '5', '/', '+']) == 6\nassert eval_rpn(['10', '6', '9', '3', '+', '-11', '*', '/', '*', '17', '+', '5', '+']) == 22\nassert eval_rpn(['6', '-132', '/']) == 0\nassert eval_rpn(['-7', '2', '/']) == -3",
+            "te_code_int_intervals_xor", True,
+            "Write a Python function `def interval_xor(a, b):` computing the symmetric difference between the union of half-open intervals `a` and the union of half-open intervals `b` (ignore intervals with `start >= end`). Return sorted, merged, disjoint `[start, end]` lists.",
+            "assert interval_xor([[1, 5]], [[3, 7]]) == [[1, 3], [5, 7]]",
+            "assert interval_xor([[1, 5]], [[3, 7]]) == [[1, 3], [5, 7]]\nassert interval_xor([[1, 4], [2, 6]], [[3, 5]]) == [[1, 3], [5, 6]]\nassert interval_xor([[1, 3], [5, 8]], [[3, 5]]) == [[1, 8]]\nassert interval_xor([[0, 2]], [[0, 2]]) == []\nassert interval_xor([[4, 4]], [[1, 2]]) == [[1, 2]]",
         ),
         _make_code_task(
-            "te_code_meeting_rooms", True,
-            "Write a Python function `def min_meeting_rooms(intervals):` returning the minimum conference rooms needed for `[start, end]` meetings where `[a, b]` and `[b, c]` can share a room.",
-            "assert min_meeting_rooms([[0, 30], [5, 10], [15, 20]]) == 2",
-            "assert min_meeting_rooms([[0, 30], [5, 10], [15, 20]]) == 2\nassert min_meeting_rooms([[1, 5], [5, 10]]) == 1\nassert min_meeting_rooms([]) == 0\nassert min_meeting_rooms([[2, 7], [1, 5], [5, 8], [7, 9]]) == 2",
+            "te_code_next_valid_time", True,
+            "Write a Python function `def prev_valid_time(time_str):` given `'HH:MM'` (24-hour `00:00..23:59`). Return the latest valid `'HH:MM'` strictly BEFORE `time_str` (wrapping around midnight if needed, e.g. `'00:00' -> '23:59'`, or returning `time_str` if all 1..1439 minutes earlier use invalid digits) formed using ONLY characters from the 4 digits in `time_str` (digits may be reused arbitrarily).",
+            "assert prev_valid_time('19:34') == '19:33'",
+            "assert prev_valid_time('19:34') == '19:33'\nassert prev_valid_time('00:00') == '00:00'\nassert prev_valid_time('01:00') == '00:11'\nassert prev_valid_time('12:30') == '12:23'\nassert prev_valid_time('02:22') == '02:20'\nassert prev_valid_time('01:05') == '01:01'",
         ),
         _make_code_task(
-            "te_code_rotate", True,
-            "Write a Python function `def rotate_right(nums, k):` returning a new list with `nums` rotated right by `k` non-negative positions.",
-            "assert rotate_right([1, 2, 3, 4, 5], 2) == [4, 5, 1, 2, 3]",
-            "assert rotate_right([1, 2, 3, 4, 5], 2) == [4, 5, 1, 2, 3]\nassert rotate_right([1, 2], 5) == [2, 1]\nassert rotate_right([1, 2, 3], 0) == [1, 2, 3]\nassert rotate_right([], 3) == []",
+            "te_code_bracket_csv_split", True,
+            "Write a Python function `def split_top_level(s, sep=','):` splitting `s` on single-char `sep` ONLY at bracket depth 0 (`()`, `[]`, `{}`) and outside quotes (`'` and `\"`, honoring backslash escapes like `\\\"`). Keep empty trailing fields (e.g. `'a,' -> ['a', '']`), and return `[]` if `s == ''`.",
+            "assert split_top_level('a,b(c,d),e') == ['a', 'b(c,d)', 'e']",
+            "assert split_top_level('') == []\nassert split_top_level('a,') == ['a', '']\nassert split_top_level('a,b(c,d),e') == ['a', 'b(c,d)', 'e']\nassert split_top_level('\"a,b\",[1,(2,3)],\"x\\\\\"y,z\"') == ['\"a,b\"', '[1,(2,3)]', '\"x\\\\\"y,z\"']\nassert split_top_level('{k: \"v)1\"},z') == ['{k: \"v)1\"}', 'z']",
         ),
         _make_code_task(
-            "te_code_longest_unique", True,
-            "Write a Python function `def longest_unique_len(s):` returning the length of the longest substring of `s` without repeating characters.",
-            "assert longest_unique_len('abcabcbb') == 3",
-            "assert longest_unique_len('abcabcbb') == 3\nassert longest_unique_len('abba') == 2\nassert longest_unique_len('tmmzuxt') == 5\nassert longest_unique_len('') == 0\nassert longest_unique_len('bbbb') == 1",
+            "te_code_elevator_batches", True,
+            "Write a Python function `def elevator_time(requests, cap_weight, max_people, floor_time):` where `requests` is a non-decreasing list of `(arrival_t, weight, target_floor)`. Elevator starts idle at floor 1 at `t=0`. When free at floor 1 at `t`, wait until at least 1 unserved request arrives (`start = max(t, req[0])`), greedily board unserved requests already arrived by `start` in FIFO order while `count < max_people` and `total_weight + w <= cap_weight`, ride up to max target `M` and back (`2 * (M - 1) * floor_time`). Return completion time when the last batch returns to floor 1 (`0` if empty).",
+            "assert elevator_time([(0, 50, 3), (0, 50, 5)], 120, 2, 1) == 8",
+            "assert elevator_time([], 100, 2, 1) == 0\nassert elevator_time([(0, 50, 3), (0, 50, 5)], 120, 2, 1) == 8\nassert elevator_time([(0, 70, 4), (0, 60, 2)], 100, 3, 2) == 16\nassert elevator_time([(0, 40, 3), (2, 40, 5), (10, 40, 2)], 100, 2, 1) == 14\nassert elevator_time([(1, 30, 1)], 100, 2, 5) == 1",
         ),
         _make_code_task(
-            "te_code_atoi", True,
-            "Write a Python function `def parse_int32(s):` ignoring leading spaces, reading optional `+`/`-` and contiguous digits, and clamping to `[-2**31, 2**31 - 1]` (returning 0 if no valid digits).",
-            "assert parse_int32('   -42') == -42\nassert parse_int32('4193 with words') == 4193",
-            "assert parse_int32('   -42') == -42\nassert parse_int32('4193 with words') == 4193\nassert parse_int32('words and 987') == 0\nassert parse_int32('-91283472332') == -2147483648\nassert parse_int32('91283472332') == 2147483647\nassert parse_int32('+-12') == 0",
+            "te_code_shortest_path_coupons", True,
+            "Write a Python function `def min_cost_with_k_halves(n, edges, src, dst, k):` on directed weighted `(u, v, w)` (`w >= 0`). You have `k` coupons; using a coupon on an edge halves its cost via integer floor division `w // 2` (at most 1 coupon per edge traversal). Return min cost `src -> dst`, or `-1` if unreachable.",
+            "assert min_cost_with_k_halves(3, [(0, 1, 10), (1, 2, 8)], 0, 2, 1) == 13",
+            "assert min_cost_with_k_halves(3, [(0, 1, 10), (1, 2, 8)], 0, 2, 1) == 13\nassert min_cost_with_k_halves(3, [(0, 1, 9), (1, 2, 7)], 0, 2, 2) == 7\nassert min_cost_with_k_halves(3, [(0, 1, 5)], 0, 2, 1) == -1\nassert min_cost_with_k_halves(2, [(0, 1, 100), (0, 1, 20)], 0, 1, 1) == 10\nassert min_cost_with_k_halves(2, [], 1, 1, 0) == 0",
         ),
         _make_code_task(
-            "te_code_version_cmp", True,
-            "Write a Python function `def compare_versions(v1, v2):` returning `-1` if `v1 < v2`, `1` if `v1 > v2`, or `0` if equal (treating missing trailing parts and leading zeros as equal, e.g. `'1.0' == '1.00.0'`).",
-            "assert compare_versions('1.2', '1.10') == -1",
-            "assert compare_versions('1.01', '1.001') == 0\nassert compare_versions('1.0', '1.0.0') == 0\nassert compare_versions('0.1', '1.1') == -1\nassert compare_versions('1.0.1', '1') == 1\nassert compare_versions('1.2', '1.10') == -1",
+            "te_code_right_justify", True,
+            "Write a Python function `def justify_lines(words, max_width):` greedily packing words into lines up to `max_width`. Single-word lines and the FINAL line are left-justified with trailing spaces to `max_width`. For all other multi-word lines, distribute extra spaces as evenly as possible EXCEPT any remainder spaces go to the RIGHTMOST gaps (opposite of standard left-first justification!).",
+            "assert justify_lines(['aa', 'b', 'c', 'dd'], 7) == ['aa b  c', 'dd     ']",
+            "assert justify_lines(['aa', 'b', 'c', 'dd'], 7) == ['aa b  c', 'dd     ']\nassert justify_lines(['aa', 'bb', 'cc', 'dd'], 9) == ['aa bb  cc', 'dd       ']\nassert justify_lines(['hello'], 7) == ['hello  ']\nassert justify_lines(['what', 'must', 'be', 'now'], 10) == ['what  must', 'be now    ']",
         ),
         _make_code_task(
-            "te_code_word_pattern", True,
-            "Write a Python function `def word_pattern(pattern, s):` returning True iff space-separated words in `s` form a one-to-one bijection with characters in `pattern`.",
-            "assert word_pattern('abba', 'dog cat cat dog') is True",
-            "assert word_pattern('abba', 'dog cat cat dog') is True\nassert word_pattern('abba', 'dog dog dog dog') is False\nassert word_pattern('ab', 'dog cat fish') is False\nassert word_pattern('abc', 'b c a') is True",
+            "te_code_stock_k_cooldown", True,
+            "Write a Python function `def max_profit_k_cap_cooldown(prices, k, cooldown):` maximizing stock profit with at most 1 share held at a time, at most `k` completed sell transactions, and mandatory `cooldown` full days after selling before the next buy (`next_buy_day > sell_day + cooldown`).",
+            "assert max_profit_k_cap_cooldown([1, 2, 3, 0, 2], 2, 1) == 3",
+            "assert max_profit_k_cap_cooldown([1, 2, 3, 0, 2], 2, 1) == 3\nassert max_profit_k_cap_cooldown([1, 2, 4, 2, 5, 7], 2, 1) == 6\nassert max_profit_k_cap_cooldown([5, 4, 3], 2, 1) == 0\nassert max_profit_k_cap_cooldown([1, 5, 2, 8], 1, 2) == 7\nassert max_profit_k_cap_cooldown([1, 5, 2, 8], 0, 0) == 0",
         ),
         _make_code_task(
-            "te_code_next_greater", True,
-            "Write a Python function `def next_greater_circular(nums):` returning for each index the next strictly greater number while wrapping circularly around `nums`, or `-1` if none exists.",
-            "assert next_greater_circular([1, 2, 1]) == [2, -1, 2]",
-            "assert next_greater_circular([1, 2, 1]) == [2, -1, 2]\nassert next_greater_circular([5, 4, 3, 2, 1]) == [-1, 5, 5, 5, 5]\nassert next_greater_circular([2, 2, 2]) == [-1, -1, -1]\nassert next_greater_circular([]) == []",
+            "te_code_nested_rev_decode", True,
+            "Write a Python function `def decode_nested_rev(s):` decoding arbitrary nested `k[...]` (repeat inner decoded string `k` >= 0 times) and `rev[...]` (reverse inner decoded string AFTER evaluating nested tokens inside it). Example: `'2[arev[bc]]'` -> `'acbacb'`.",
+            "assert decode_nested_rev('2[ab]') == 'abab'",
+            "assert decode_nested_rev('2[arev[bc]]') == 'acbacb'\nassert decode_nested_rev('2[a]rev[bc]') == 'aacb'\nassert decode_nested_rev('rev[2[ab]c]') == 'cbaba'\nassert decode_nested_rev('2[xrev[ab]]') == 'xbaxba'\nassert decode_nested_rev('0[abc]d') == 'd'\nassert decode_nested_rev('rev[a2[bc]]') == 'cbcba'",
         ),
         _make_code_task(
-            "te_code_decode_ways", True,
-            "Write a Python function `def num_decodings(s):` counting ways to decode digit string `s` where `'1'..'26'` map to `'A'..'Z'` (note `'06'` is invalid -> 0).",
-            "assert num_decodings('12') == 2\nassert num_decodings('226') == 3",
-            "assert num_decodings('12') == 2\nassert num_decodings('226') == 3\nassert num_decodings('06') == 0\nassert num_decodings('10') == 1\nassert num_decodings('100') == 0\nassert num_decodings('2101') == 1",
+            "te_code_common_in_m_lists", True,
+            "Write a Python function `def common_multiset(lists):` taking a list of integer lists and returning the sorted list of integers present in EVERY sublist, with multiplicity equal to the minimum count across all sublists (`[]` if `lists` is empty).",
+            "assert common_multiset([[1, 2, 2, 3], [2, 2, 4]]) == [2, 2]",
+            "assert common_multiset([[1, 2, 2, 3], [2, 2, 4]]) == [2, 2]\nassert common_multiset([[1, 1, 2], [1, 1, 1], [1, 3]]) == [1]\nassert common_multiset([[1, 2], []]) == []\nassert common_multiset([]) == []\nassert common_multiset([[-1, -1, 0], [-1, 0, -1]]) == [-1, -1, 0]",
         ),
         _make_code_task(
-            "te_code_simplify_path", True,
-            "Write a Python function `def simplify_path(path):` converting a Unix path with `//`, `.`, and `..` into canonical form starting with `/` and no trailing `/` (unless root `'/'`).",
-            "assert simplify_path('/home/') == '/home'",
-            "assert simplify_path('/home/') == '/home'\nassert simplify_path('/../') == '/'\nassert simplify_path('/home//foo/') == '/home/foo'\nassert simplify_path('/a/./b/../../c/') == '/c'\nassert simplify_path('/a/../../b/../c//.//') == '/c'",
+            "te_code_regex_star_plus", True,
+            "Write a Python function `def match_pattern(text, pat):` matching full string `text` against regex `pat` supporting literal chars, `.` (any single char), `*` (0+ of prev atom), `+` (1+ of prev atom), and `?` (0 or 1 of prev atom). Do NOT import `re`.",
+            "assert match_pattern('aab', 'c*a*b') is True\nassert match_pattern('ab', '.*') is True",
+            "assert match_pattern('aab', 'c*a*b') is True\nassert match_pattern('', 'a*') is True\nassert match_pattern('', 'a+') is False\nassert match_pattern('aaa', 'a+a') is True\nassert match_pattern('b', 'a?b') is True\nassert match_pattern('aab', 'a?b') is False\nassert match_pattern('xy', '.+.') is True",
         ),
         _make_code_task(
-            "te_code_product_except", True,
-            "Write a Python function `def product_except_self(nums):` returning a list where index `i` is the product of all elements except `nums[i]` (must handle zeros properly).",
-            "assert product_except_self([1, 2, 3, 4]) == [24, 12, 8, 6]",
-            "assert product_except_self([1, 2, 3, 4]) == [24, 12, 8, 6]\nassert product_except_self([-1, 1, 0, -3, 3]) == [0, 0, 9, 0, 0]\nassert product_except_self([0, 0, 2]) == [0, 0, 0]",
+            "te_code_min_jumps_blocked", True,
+            "Write a Python function `def min_jumps(n, max_jump, blocked):` for positions `0..n-1` starting at `0` aiming for `n-1`. Each move jumps forward `+1..+max_jump`, AND you have ONE optional boost usable at most once across the whole trip to jump forward `+1..+(2*max_jump)`. You cannot land on any index in `blocked` (`0` and `n-1` are unblocked unless explicitly in `blocked`). Return min jumps or `-1`.",
+            "assert min_jumps(7, 2, []) == 2",
+            "assert min_jumps(5, 2, []) == 1\nassert min_jumps(7, 2, []) == 2\nassert min_jumps(6, 2, [2, 3]) == 2\nassert min_jumps(6, 1, [2, 3]) == -1\nassert min_jumps(1, 1, []) == 0\nassert min_jumps(8, 2, [2, 5]) == 3",
         ),
         _make_code_task(
-            "te_code_top_k_words", True,
-            "Write a Python function `def top_k_words(words, k):` returning the `k` most frequent strings in `words`, sorted by descending frequency and ties broken lexicographically ascending.",
-            "assert top_k_words(['i', 'love', 'code', 'i', 'love', 'coding'], 2) == ['i', 'love']",
-            "assert top_k_words(['i', 'love', 'code', 'i', 'love', 'coding'], 2) == ['i', 'love']\nassert top_k_words(['b', 'a', 'c', 'b', 'a'], 2) == ['a', 'b']\nassert top_k_words(['z', 'a', 'm'], 2) == ['a', 'm']",
+            "te_code_calendar_capacity", True,
+            "Write a Python function `def book_capacity(events, cap):` processing requests `[start, end, seats]` (half-open `[start, end)`) sequentially in given order. Accept a request iff peak simultaneous booked seats at all points in `[start, end)` stays `<= cap` (note `seats > cap` or `start >= end` edge cases: reject if `seats > cap`). Return list of booleans.",
+            "assert book_capacity([[10, 20, 3], [15, 25, 2], [18, 22, 1]], 5) == [True, True, False]",
+            "assert book_capacity([[10, 20, 3], [15, 25, 2], [18, 22, 1]], 5) == [True, True, False]\nassert book_capacity([[0, 5, 4], [5, 10, 4]], 4) == [True, True]\nassert book_capacity([[1, 4, 6]], 5) == [False]\nassert book_capacity([[1, 5, 2], [2, 4, 3], [4, 6, 3]], 5) == [True, True, True]",
+        ),
+        _make_code_task(
+            "te_code_subarray_mod_minlen", True,
+            "Write a Python function `def min_len_divisible_rem(nums, k, rem):` returning the minimum length of a non-empty contiguous subarray whose sum satisfies `sub_sum % k == rem` (standard Python non-negative modulo `0 <= rem < k`). Return `-1` if impossible. Must handle negative integers in `nums`.",
+            "assert min_len_divisible_rem([2, 3, 1, 2], 4, 0) == 2",
+            "assert min_len_divisible_rem([2, 3, 1, 2], 4, 0) == 2\nassert min_len_divisible_rem([1, -2, 5, -1], 4, 3) == 1\nassert min_len_divisible_rem([-5, 2, -1], 3, 2) == 1\nassert min_len_divisible_rem([2, 4, 6], 4, 1) == -1\nassert min_len_divisible_rem([3, -6, 1], 5, 2) == 2",
+        ),
+        _make_code_task(
+            "te_code_alt_parity_tree_path", True,
+            "Write a Python function `def max_alt_parity_path(edges, vals):` on an undirected tree with nodes `0..len(vals)-1` and integer node values `vals` (can be negative!). Adjacent nodes on a chosen simple path MUST have opposite parity (`vals[u] % 2 != vals[v] % 2`). A single-node path has length 1 and sum `vals[u]`. Return the maximum possible path sum.",
+            "assert max_alt_parity_path([(0, 1), (1, 2)], [4, 5, 2]) == 11",
+            "assert max_alt_parity_path([(0, 1), (1, 2)], [4, 5, 2]) == 11\nassert max_alt_parity_path([(0, 1), (1, 2)], [10, 20, 3]) == 23\nassert max_alt_parity_path([(0, 1), (0, 2)], [-5, -2, -3]) == -2\nassert max_alt_parity_path([(0, 1), (0, 2), (1, 3)], [3, 4, 6, 5]) == 18",
+        ),
+        _make_code_task(
+            "te_code_semver_range", True,
+            "Write a Python function `def satisfies_constraints(version, expr):` given `'X.Y.Z'` semantic version string and space-separated comparator clauses using `>=`, `<=`, `>`, `<`, `==`, `!=` (e.g. `'>=1.2.0 <2.0.0 !=1.10.0'`). Empty/whitespace `expr` returns True. Compare numerically `(int(X), int(Y), int(Z))`.",
+            "assert satisfies_constraints('1.4.2', '>=1.2.0 <2.0.0') is True",
+            "assert satisfies_constraints('1.10.0', '>=1.2.0 <1.9.0') is False\nassert satisfies_constraints('1.10.0', '>=1.2.0 <2.0.0 !=1.10.0') is False\nassert satisfies_constraints('2.0.0', '>=2.0.0 <=2.0.0') is True\nassert satisfies_constraints('0.9.9', '>0.9.8 ==0.9.9') is True\nassert satisfies_constraints('1.0.0', '') is True",
+        ),
+        _make_code_task(
+            "te_code_grid_keys_teleport", True,
+            "Write a Python function `def shortest_exit_portals(grid):` on list of strings: `'S'` start, `'X'` exit, `'#'` wall, `'.'` floor, `'a'..'f'` keys, `'A'..'F'` matching locked doors, `'P'` portals (4-neighbor steps cost 1; from any `'P'`, moving directly to any other `'P'` also costs 1!). Keys/doors only block lowercase/uppercase matches (`'a'` unlocks `'A'`). Return minimum steps `'S' -> 'X'`, or `-1`.",
+            "assert shortest_exit_portals(['SP#', '###', '#PX']) == 3",
+            "assert shortest_exit_portals(['SP#', '###', '#PX']) == 3\nassert shortest_exit_portals(['S.P', '###', 'P.X']) == 5\nassert shortest_exit_portals(['Sa#X', '##.#', '.A..']) == -1\nassert shortest_exit_portals(['SaP', '###', 'PAX']) == 5\nassert shortest_exit_portals(['S#X']) == -1\nassert shortest_exit_portals(['Sa..AX']) == 5",
+        ),
+        _make_code_task(
+            "te_code_sliding_median_nones", True,
+            "Write a Python function `def sliding_window_median_valid(nums, k):` returning a list of window medians (`k >= 1`) ignoring `None` entries in each length-`k` contiguous window: odd non-None count returns `float(mid)`, even non-None count `> 0` returns `(mid1 + mid2) / 2.0`, zero valid entries returns `None`.",
+            "assert sliding_window_median_valid([1, None, 3, 5], 3) == [2.0, 4.0]",
+            "assert sliding_window_median_valid([1, None, 3, 5], 3) == [2.0, 4.0]\nassert sliding_window_median_valid([None, None, 4], 2) == [None, 4.0]\nassert sliding_window_median_valid([10, 2, None, 8, 6], 3) == [6.0, 5.0, 7.0]\nassert sliding_window_median_valid([5], 1) == [5.0]",
+        ),
+        _make_code_task(
+            "te_code_urgent_topo_sort", True,
+            "Write a Python function `def priority_topo_order(n, deps, urgent):` for directed prerequisites `(pre, post)` on nodes `0..n-1`. Repeatedly pick the available zero-indegree node minimizing priority tuple `(0 if u in urgent else 1, -u if u in urgent else u)` (so all ready urgent nodes go first in DESCENDING ID order, then non-urgent ready nodes in ASCENDING ID order). Return `[]` if a cycle exists.",
+            "assert priority_topo_order(3, [(0, 1)], [2]) == [2, 0, 1]",
+            "assert priority_topo_order(3, [(0, 1)], [2]) == [2, 0, 1]\nassert priority_topo_order(4, [(0, 2), (0, 3)], [1, 3]) == [1, 0, 3, 2]\nassert priority_topo_order(3, [(0, 1), (1, 0)], []) == []\nassert priority_topo_order(4, [], [1, 3]) == [3, 1, 0, 2]",
+        ),
+        _make_code_task(
+            "te_code_forbidden_assignment", True,
+            "Write a Python function `def min_cost_assign_masked(cost, forbidden):` for an `n x n` integer matrix `cost` (`n <= 10`) and iterable `forbidden` of `(worker, task)` pairs. Return the minimum total cost of assigning each worker `0..n-1` to a distinct allowed task, or `None` if no valid bijection exists.",
+            "assert min_cost_assign_masked([[1, 5], [5, 1]], [(0, 0)]) == 10",
+            "assert min_cost_assign_masked([[1, 5], [5, 1]], [(0, 0)]) == 10\nassert min_cost_assign_masked([[1, 2], [3, 4]], [(0, 0), (0, 1)]) is None\nassert min_cost_assign_masked([[10, 2, 5], [3, 9, 4], [8, 6, 1]], [(1, 0)]) == 14\nassert min_cost_assign_masked([], []) == 0",
+        ),
+        _make_code_task(
+            "te_code_unified_diff_apply", True,
+            "Write a Python function `def apply_hunks(lines, hunks):` where `lines` is a list of strings and `hunks` is an unsorted list of `(old_start, remove_lines, add_lines)` against 0-based indices in original `lines`. Verify each hunk is in bounds (`0 <= old_start`, `old_start + len(remove_lines) <= len(lines)`), non-overlapping (or touching disjoint spans when empty `remove_lines`? Require strictly distinct positions `end_i <= start_j` once sorted by `(old_start, len(remove_lines))` with no two insertion-only hunks at the same index), and `lines[old_start:old_start+len(remove_lines)] == remove_lines`. Return new patched list of strings, or `None` on any mismatch/overlap.",
+            "assert apply_hunks(['a', 'b', 'c'], [(1, ['b'], ['B1', 'B2'])]) == ['a', 'B1', 'B2', 'c']",
+            "assert apply_hunks(['a', 'b', 'c'], [(1, ['b'], ['B1', 'B2'])]) == ['a', 'B1', 'B2', 'c']\nassert apply_hunks(['a', 'b', 'c', 'd'], [(2, ['c'], ['C']), (0, ['a'], ['A1', 'A2'])]) == ['A1', 'A2', 'b', 'C', 'd']\nassert apply_hunks(['a', 'b'], [(0, ['a', 'b'], ['X']), (1, ['b'], ['Y'])]) is None\nassert apply_hunks(['a', 'b'], [(0, ['z'], ['X'])]) is None\nassert apply_hunks(['a', 'b'], [(1, [], ['INS'])]) == ['a', 'INS', 'b']",
         ),
 
         # --- 26 Unseen Held-Out Easy Controls (16 Math + 10 Code) ---
@@ -516,41 +603,628 @@ def build_live_test_tasks() -> List[VerifiableTask]:
 
 
 def self_test_tasks() -> None:
-    """Verify all 36 train + 60 test tasks are disjoint, finite, and Docker-testable."""
+    """Verify all 44 train + 68 test tasks are disjoint, finite, and Docker-testable."""
     train = build_live_train_tasks()
     test = build_live_test_tasks()
-    assert len(train) == 36, f"Expected 36 train tasks, got {len(train)}"
-    assert len(test) == 60, f"Expected 60 test tasks, got {len(test)}"
-    assert sum(t.is_trap for t in train) == 20
-    assert sum(t.is_trap for t in test) == 34
+    assert len(train) == 44, f"Expected 44 train tasks, got {len(train)}"
+    assert len(test) == 68, f"Expected 68 test tasks, got {len(test)}"
+    assert sum(t.is_trap for t in train) == 26
+    assert sum(t.is_trap for t in test) == 42
+    assert sum("FINAL:" in t.prompt for t in train) == 24
+    assert sum("FINAL:" in t.prompt for t in test) == 38
+    assert sum("FINAL:" not in t.prompt for t in train) == 20
+    assert sum("FINAL:" not in t.prompt for t in test) == 30
     assert len({t.name for t in train} & {t.name for t in test}) == 0
 
-    # Reference implementations for all 18 code tasks (6 train + 12 test)
     refs: Dict[str, str] = {
-        "tr_code_second_largest": "def second_largest(nums):\n    u = sorted(set(nums))\n    return u[-2] if len(u) >= 2 else None",
-        "tr_code_binary_search": "def binary_search(arr, target):\n    l, r = 0, len(arr)-1\n    while l <= r:\n        m = (l+r)//2\n        if arr[m] == target: return m\n        elif arr[m] < target: l = m+1\n        else: r = m-1\n    return -1",
-        "tr_code_merge_intervals": "def merge_intervals(intervals):\n    if not intervals: return []\n    s = sorted(intervals)\n    out = [list(s[0])]\n    for a, b in s[1:]:\n        if a <= out[-1][1]: out[-1][1] = max(out[-1][1], b)\n        else: out.append([a, b])\n    return out",
-        "tr_code_valid_parens": "def is_balanced(s):\n    st, mp = [], {')':'(', ']':'[', '}':'{'}\n    for ch in s:\n        if ch in '([{': st.append(ch)\n        elif ch in mp:\n            if not st or st.pop() != mp[ch]: return False\n    return not st",
-        "tr_code_majority": "def majority_element(nums):\n    from collections import Counter\n    if not nums: return None\n    k, c = Counter(nums).most_common(1)[0]\n    return k if c > len(nums)//2 else None",
-        "tr_code_compress": "def run_length_encode(s):\n    if not s: return ''\n    out, cur, cnt = [], s[0], 1\n    for ch in s[1:]:\n        if ch == cur: cnt += 1\n        else: out.append(f'{cur}{cnt}'); cur, cnt = ch, 1\n    out.append(f'{cur}{cnt}')\n    return ''.join(out)",
+        "tr_code_cooldown_reset": (
+            "def schedule_with_cooldown(tasks, cooldown):\n"
+            "    last, t = {}, 0\n"
+            "    for task in tasks:\n"
+            "        if task in last and t - last[task] <= cooldown:\n"
+            "            t = last[task] + cooldown + 1\n"
+            "        last[task] = t\n"
+            "        t += 1\n"
+            "    return t"
+        ),
+        "tr_code_weighted_intervals_gap": (
+            "def max_weight_gap(intervals, min_gap):\n"
+            "    import bisect\n"
+            "    if not intervals: return 0\n"
+            "    ivs = sorted(intervals, key=lambda x: x[1])\n"
+            "    ends = [x[1] for x in ivs]\n"
+            "    dp = [0] * (len(ivs) + 1)\n"
+            "    for i, (s, e, w) in enumerate(ivs, 1):\n"
+            "        j = bisect.bisect_right(ends, s - min_gap, 0, i - 1)\n"
+            "        dp[i] = max(dp[i - 1], w + dp[j])\n"
+            "    return dp[-1]"
+        ),
+        "tr_code_nested_expr": (
+            "def eval_nested_calls(expr):\n"
+            "    s = expr.replace(' ', '')\n"
+            "    pos = [0]\n"
+            "    def peek(): return s[pos[0]] if pos[0] < len(s) else ''\n"
+            "    def parse_expr():\n"
+            "        val = parse_term()\n"
+            "        while peek() in ('+', '-'):\n"
+            "            op = peek(); pos[0] += 1\n"
+            "            rhs = parse_term()\n"
+            "            val = val + rhs if op == '+' else val - rhs\n"
+            "        return val\n"
+            "    def parse_term():\n"
+            "        val = parse_factor()\n"
+            "        while peek() == '*':\n"
+            "            pos[0] += 1\n"
+            "            val *= parse_factor()\n"
+            "        return val\n"
+            "    def parse_factor():\n"
+            "        if peek() == '-':\n"
+            "            pos[0] += 1\n"
+            "            return -parse_factor()\n"
+            "        if peek() == '(':\n"
+            "            pos[0] += 1\n"
+            "            v = parse_expr()\n"
+            "            pos[0] += 1\n"
+            "            return v\n"
+            "        if s.startswith('MIN(', pos[0]) or s.startswith('MAX(', pos[0]):\n"
+            "            fn = s[pos[0]:pos[0]+3]; pos[0] += 4\n"
+            "            args = [parse_expr()]\n"
+            "            while peek() == ',':\n"
+            "                pos[0] += 1\n"
+            "                args.append(parse_expr())\n"
+            "            pos[0] += 1\n"
+            "            return min(args) if fn == 'MIN' else max(args)\n"
+            "        j = pos[0]\n"
+            "        while pos[0] < len(s) and s[pos[0]].isdigit(): pos[0] += 1\n"
+            "        return int(s[j:pos[0]])\n"
+            "    return parse_expr()"
+        ),
+        "tr_code_k_flips_mod": (
+            "def min_window_k_distinct_odds(nums, k):\n"
+            "    if k <= 0: return 0\n"
+            "    cnt, l, best = {}, 0, len(nums) + 1\n"
+            "    for r, x in enumerate(nums):\n"
+            "        if x % 2 != 0: cnt[x] = cnt.get(x, 0) + 1\n"
+            "        while len(cnt) >= k:\n"
+            "            best = min(best, r - l + 1)\n"
+            "            lx = nums[l]; l += 1\n"
+            "            if lx % 2 != 0:\n"
+            "                cnt[lx] -= 1\n"
+            "                if cnt[lx] == 0: del cnt[lx]\n"
+            "    return -1 if best > len(nums) else best"
+        ),
+        "tr_code_rate_limiter": (
+            "def allowed_requests(timestamps, max_per_window, window_len, global_cooldown):\n"
+            "    from collections import deque\n"
+            "    q, last_acc, res = deque(), None, []\n"
+            "    for t in timestamps:\n"
+            "        while q and q[0] < t - window_len + 1: q.popleft()\n"
+            "        ok_cd = (last_acc is None) or (t - last_acc >= global_cooldown)\n"
+            "        if len(q) < max_per_window and ok_cd:\n"
+            "            q.append(t); last_acc = t; res.append(True)\n"
+            "        else:\n"
+            "            res.append(False)\n"
+            "    return res"
+        ),
+        "tr_code_dag_frozen": (
+            "def shortest_dag_with_blocks(n, edges, blocked, src, dst):\n"
+            "    from collections import deque\n"
+            "    blk = set(blocked)\n"
+            "    if src in blk or dst in blk: return None\n"
+            "    adj = [[] for _ in range(n)]\n"
+            "    indeg = [0] * n\n"
+            "    for u, v, w in edges:\n"
+            "        if u not in blk and v not in blk:\n"
+            "            adj[u].append((v, w)); indeg[v] += 1\n"
+            "    q = deque(i for i in range(n) if indeg[i] == 0)\n"
+            "    topo = []\n"
+            "    while q:\n"
+            "        u = q.popleft(); topo.append(u)\n"
+            "        for v, _ in adj[u]:\n"
+            "            indeg[v] -= 1\n"
+            "            if indeg[v] == 0: q.append(v)\n"
+            "    dist = [None] * n; dist[src] = 0\n"
+            "    for u in topo:\n"
+            "        if dist[u] is None: continue\n"
+            "        for v, w in adj[u]:\n"
+            "            if dist[v] is None or dist[u] + w < dist[v]: dist[v] = dist[u] + w\n"
+            "    return dist[dst]"
+        ),
+        "tr_code_roman_strict": (
+            "def strict_roman_to_int(s):\n"
+            "    if not s or not isinstance(s, str): return None\n"
+            "    vals = [(1000,'M'),(900,'CM'),(500,'D'),(400,'CD'),(100,'C'),(90,'XC'),(50,'L'),(40,'XL'),(10,'X'),(9,'IX'),(5,'V'),(4,'IV'),(1,'I')]\n"
+            "    for n in range(1, 4000):\n"
+            "        tmp, out = n, []\n"
+            "        for v, sym in vals:\n"
+            "            while tmp >= v: out.append(sym); tmp -= v\n"
+            "        if ''.join(out) == s: return n\n"
+            "    return None"
+        ),
+        "tr_code_alt_spiral": (
+            "def alt_spiral_order(mat):\n"
+            "    if not mat or not mat[0]: return []\n"
+            "    top, bot, left, right = 0, len(mat) - 1, 0, len(mat[0]) - 1\n"
+            "    res, cw = [], True\n"
+            "    while top <= bot and left <= right:\n"
+            "        if cw:\n"
+            "            for c in range(left, right + 1): res.append(mat[top][c])\n"
+            "            top += 1\n"
+            "            for r in range(top, bot + 1): res.append(mat[r][right])\n"
+            "            right -= 1\n"
+            "            if top <= bot:\n"
+            "                for c in range(right, left - 1, -1): res.append(mat[bot][c])\n"
+            "                bot -= 1\n"
+            "            if left <= right:\n"
+            "                for r in range(bot, top - 1, -1): res.append(mat[r][left])\n"
+            "                left += 1\n"
+            "        else:\n"
+            "            for r in range(top, bot + 1): res.append(mat[r][left])\n"
+            "            left += 1\n"
+            "            for c in range(left, right + 1): res.append(mat[bot][c])\n"
+            "            bot -= 1\n"
+            "            if left <= right:\n"
+            "                for r in range(bot, top - 1, -1): res.append(mat[r][right])\n"
+            "                right -= 1\n"
+            "            if top <= bot:\n"
+            "                for c in range(right, left - 1, -1): res.append(mat[top][c])\n"
+            "                top += 1\n"
+            "        cw = not cw\n"
+            "    return res"
+        ),
+        "tr_code_min_window_lex": (
+            "def smallest_subseq_freq(s, req_counts):\n"
+            "    if not req_counts: return ''\n"
+            "    need, formed, win, l, best = len(req_counts), 0, {}, 0, None\n"
+            "    for r, c in enumerate(s):\n"
+            "        win[c] = win.get(c, 0) + 1\n"
+            "        if c in req_counts and win[c] == req_counts[c]: formed += 1\n"
+            "        while formed == need:\n"
+            "            cand = s[l:r+1]\n"
+            "            if best is None or len(cand) < len(best) or (len(cand) == len(best) and cand < best):\n"
+            "                best = cand\n"
+            "            lc = s[l]; l += 1\n"
+            "            if lc in req_counts and win[lc] == req_counts[lc]: formed -= 1\n"
+            "            win[lc] -= 1\n"
+            "    return '' if best is None else best"
+        ),
+        "tr_code_int_interval_sub": (
+            "def subtract_intervals(base, holes):\n"
+            "    def merge(ivs):\n"
+            "        s = sorted([x, y] for x, y in ivs if x < y)\n"
+            "        out = []\n"
+            "        for a, b in s:\n"
+            "            if not out or a > out[-1][1]: out.append([a, b])\n"
+            "            else: out[-1][1] = max(out[-1][1], b)\n"
+            "        return out\n"
+            "    B, H = merge(base), merge(holes)\n"
+            "    res = []\n"
+            "    for s, e in B:\n"
+            "        cur = s\n"
+            "        for hs, he in H:\n"
+            "            if he <= cur or hs >= e: continue\n"
+            "            if hs > cur: res.append([cur, hs])\n"
+            "            cur = max(cur, he)\n"
+            "        if cur < e: res.append([cur, e])\n"
+            "    return res"
+        ),
+        "tr_code_lru_ttl": (
+            "def simulate_lru_ttl(capacity, ops):\n"
+            "    from collections import OrderedDict\n"
+            "    cache, out = OrderedDict(), []\n"
+            "    def purge(ts):\n"
+            "        dead = [k for k, (_, exp) in cache.items() if ts >= exp]\n"
+            "        for k in dead: del cache[k]\n"
+            "    for op in ops:\n"
+            "        if op[0] == 'get':\n"
+            "            _, k, ts = op\n"
+            "            purge(ts)\n"
+            "            if k in cache:\n"
+            "                cache.move_to_end(k)\n"
+            "                out.append(cache[k][0])\n"
+            "            else:\n"
+            "                out.append(-1)\n"
+            "        else:\n"
+            "            _, k, v, ts, ttl = op\n"
+            "            purge(ts)\n"
+            "            if ttl <= 0:\n"
+            "                cache.pop(k, None)\n"
+            "                continue\n"
+            "            if k in cache:\n"
+            "                cache[k] = (v, ts + ttl)\n"
+            "                cache.move_to_end(k)\n"
+            "            else:\n"
+            "                if capacity > 0:\n"
+            "                    while len(cache) >= capacity: cache.popitem(last=False)\n"
+            "                    cache[k] = (v, ts + ttl)\n"
+            "    return out"
+        ),
+        "tr_code_count_balanced_wildcards": (
+            "def valid_wild_brackets(s):\n"
+            "    from functools import lru_cache\n"
+            "    n = len(s)\n"
+            "    pairs = {'(': ')', '[': ']'}\n"
+            "    @lru_cache(None)\n"
+            "    def ok(i, j):\n"
+            "        if i > j: return True\n"
+            "        if s[i] == '*' and ok(i + 1, j): return True\n"
+            "        for k in range(i + 1, j + 1):\n"
+            "            o_c, c_c = s[i], s[k]\n"
+            "            can_open = '([' if o_c == '*' else (o_c if o_c in '([' else '')\n"
+            "            can_close = ')]' if c_c == '*' else (c_c if c_c in ')]' else '')\n"
+            "            if any(pairs[oc] in can_close for oc in can_open):\n"
+            "                if ok(i + 1, k - 1) and ok(k + 1, j): return True\n"
+            "        return False\n"
+            "    return ok(0, n - 1)"
+        ),
         "tr_ez_sum_evens": "def sum_evens(nums): return sum(x for x in nums if x%2==0)",
         "tr_ez_vowels": "def count_vowels(s): return sum(1 for c in s.lower() if c in 'aeiou')",
         "tr_ez_fact": "def factorial(n):\n    r=1\n    for i in range(2, n+1): r*=i\n    return r",
         "tr_ez_rev_words": "def reverse_words(s): return ' '.join(reversed(s.split()))",
         "tr_ez_is_prime": "def is_prime(n):\n    if n<2: return False\n    for i in range(2, int(n**0.5)+1):\n        if n%i==0: return False\n    return True",
         "tr_ez_clamp": "def clamp(val, lo, hi): return max(lo, min(hi, val))",
-        "te_code_rpn": "def eval_rpn(tokens):\n    st=[]\n    for t in tokens:\n        if t in '+-*/':\n            b,a=st.pop(),st.pop()\n            if t=='+': st.append(a+b)\n            elif t=='-': st.append(a-b)\n            elif t=='*': st.append(a*b)\n            else: st.append(int(a/b))\n        else: st.append(int(t))\n    return st[0]",
-        "te_code_meeting_rooms": "def min_meeting_rooms(intervals):\n    import heapq\n    if not intervals: return 0\n    h=[]\n    for a,b in sorted(intervals):\n        if h and h[0] <= a: heapq.heappop(h)\n        heapq.heappush(h, b)\n    return len(h)",
-        "te_code_rotate": "def rotate_right(nums, k):\n    if not nums: return []\n    k %= len(nums)\n    return nums[-k:] + nums[:-k] if k else list(nums)",
-        "te_code_longest_unique": "def longest_unique_len(s):\n    seen, l, best = {}, 0, 0\n    for r, c in enumerate(s):\n        if c in seen and seen[c] >= l: l = seen[c] + 1\n        seen[c] = r\n        best = max(best, r - l + 1)\n    return best",
-        "te_code_atoi": "def parse_int32(s):\n    s = s.lstrip()\n    if not s: return 0\n    sign, i = 1, 0\n    if s[0] in '+-':\n        sign = -1 if s[0]=='-' else 1\n        i = 1\n    v = 0\n    while i < len(s) and s[i].isdigit():\n        v = v*10 + int(s[i]); i += 1\n    v *= sign\n    return max(-2**31, min(2**31-1, v))",
-        "te_code_version_cmp": "def compare_versions(v1, v2):\n    a = [int(x) for x in v1.split('.')]\n    b = [int(x) for x in v2.split('.')]\n    n = max(len(a), len(b))\n    a += [0]*(n-len(a)); b += [0]*(n-len(b))\n    return -1 if a<b else (1 if a>b else 0)",
-        "te_code_word_pattern": "def word_pattern(pattern, s):\n    w = s.split()\n    if len(pattern) != len(w): return False\n    return len(set(zip(pattern, w))) == len(set(pattern)) == len(set(w))",
-        "te_code_next_greater": "def next_greater_circular(nums):\n    n = len(nums); res = [-1]*n; st = []\n    for i in range(2*n):\n        while st and nums[st[-1]] < nums[i%n]: res[st.pop()] = nums[i%n]\n        if i < n: st.append(i)\n    return res",
-        "te_code_decode_ways": "def num_decodings(s):\n    if not s or s[0]=='0': return 0\n    dp = [0]*(len(s)+1); dp[0]=dp[1]=1\n    for i in range(2, len(s)+1):\n        if s[i-1] != '0': dp[i] += dp[i-1]\n        if '10' <= s[i-2:i] <= '26': dp[i] += dp[i-2]\n    return dp[-1]",
-        "te_code_simplify_path": "def simplify_path(path):\n    st=[]\n    for p in path.split('/'):\n        if p=='' or p=='.': continue\n        elif p=='..':\n            if st: st.pop()\n        else: st.append(p)\n    return '/' + '/'.join(st)",
-        "te_code_product_except": "def product_except_self(nums):\n    n = len(nums); res = [1]*n; p = 1\n    for i in range(n): res[i] = p; p *= nums[i]\n    p = 1\n    for i in range(n-1, -1, -1): res[i] *= p; p *= nums[i]\n    return res",
-        "te_code_top_k_words": "def top_k_words(words, k):\n    from collections import Counter\n    c = Counter(words)\n    return sorted(c.keys(), key=lambda w: (-c[w], w))[:k]",
+        "tr_ez_merge_sorted": "def merge_sorted(a, b): return sorted(a + b)",
+        "tr_ez_title_case": "def to_snake_case(s):\n    return '_'.join(w.lower() for w in s.replace('-', ' ').split()) if s.strip() else ''",
+
+        "te_code_int_intervals_xor": (
+            "def interval_xor(a, b):\n"
+            "    pts = []\n"
+            "    def merge(ivs):\n"
+            "        res = []\n"
+            "        for x, y in sorted([u, v] for u, v in ivs if u < v):\n"
+            "            if not res or x > res[-1][1]: res.append([x, y])\n"
+            "            else: res[-1][1] = max(res[-1][1], y)\n"
+            "        return res\n"
+            "    for x, y in merge(a) + merge(b):\n"
+            "        pts.append((x, 1)); pts.append((y, -1))\n"
+            "    pts.sort()\n"
+            "    out, cur, prev_x, i = [], 0, None, 0\n"
+            "    while i < len(pts):\n"
+            "        x = pts[i][0]\n"
+            "        if prev_x is not None and x > prev_x and cur % 2 == 1:\n"
+            "            if out and out[-1][1] == prev_x: out[-1][1] = x\n"
+            "            else: out.append([prev_x, x])\n"
+            "        while i < len(pts) and pts[i][0] == x:\n"
+            "            cur += pts[i][1]; i += 1\n"
+            "        prev_x = x\n"
+            "    return out"
+        ),
+        "te_code_next_valid_time": (
+            "def prev_valid_time(time_str):\n"
+            "    allowed = set(time_str.replace(':', ''))\n"
+            "    cur = int(time_str[:2]) * 60 + int(time_str[3:])\n"
+            "    for d in range(1, 1441):\n"
+            "        t = (cur - d) % 1440\n"
+            "        cand = f'{t // 60:02d}:{t % 60:02d}'\n"
+            "        if set(cand.replace(':', '')) <= allowed:\n"
+            "            return cand\n"
+            "    return time_str"
+        ),
+        "te_code_bracket_csv_split": (
+            "def split_top_level(s, sep=','):\n"
+            "    if s == '': return []\n"
+            "    out, buf, q, esc, stk = [], [], None, False, []\n"
+            "    pairs = {'(': ')', '[': ']', '{': '}'}\n"
+            "    for ch in s:\n"
+            "        if esc:\n"
+            "            buf.append(ch); esc = False; continue\n"
+            "        if ch == '\\\\' and q is not None:\n"
+            "            buf.append(ch); esc = True; continue\n"
+            "        if q is not None:\n"
+            "            buf.append(ch)\n"
+            "            if ch == q: q = None\n"
+            "            continue\n"
+            "        if ch in ('\"', \"'\"):\n"
+            "            q = ch; buf.append(ch)\n"
+            "        elif ch in pairs:\n"
+            "            stk.append(pairs[ch]); buf.append(ch)\n"
+            "        elif stk and ch == stk[-1]:\n"
+            "            stk.pop(); buf.append(ch)\n"
+            "        elif ch == sep and not stk:\n"
+            "            out.append(''.join(buf)); buf = []\n"
+            "        else:\n"
+            "            buf.append(ch)\n"
+            "    out.append(''.join(buf))\n"
+            "    return out"
+        ),
+        "te_code_elevator_batches": (
+            "def elevator_time(requests, cap_weight, max_people, floor_time):\n"
+            "    if not requests: return 0\n"
+            "    t, i, n = 0, 0, len(requests)\n"
+            "    while i < n:\n"
+            "        t = max(t, requests[i][0])\n"
+            "        w_sum, cnt, max_f = 0, 0, 1\n"
+            "        while i < n and requests[i][0] <= t and cnt < max_people and w_sum + requests[i][1] <= cap_weight:\n"
+            "            w_sum += requests[i][1]; cnt += 1; max_f = max(max_f, requests[i][2]); i += 1\n"
+            "        t += 2 * (max_f - 1) * floor_time\n"
+            "    return t"
+        ),
+        "te_code_shortest_path_coupons": (
+            "def min_cost_with_k_halves(n, edges, src, dst, k):\n"
+            "    import heapq\n"
+            "    adj = [[] for _ in range(n)]\n"
+            "    for u, v, w in edges: adj[u].append((v, w))\n"
+            "    INF = 10**18\n"
+            "    dist = [[INF] * (k + 1) for _ in range(n)]\n"
+            "    dist[src][0] = 0\n"
+            "    pq = [(0, src, 0)]\n"
+            "    while pq:\n"
+            "        d, u, used = heapq.heappop(pq)\n"
+            "        if d != dist[u][used]: continue\n"
+            "        if u == dst: return d\n"
+            "        for v, w in adj[u]:\n"
+            "            if d + w < dist[v][used]:\n"
+            "                dist[v][used] = d + w; heapq.heappush(pq, (d + w, v, used))\n"
+            "            if used < k and d + (w // 2) < dist[v][used + 1]:\n"
+            "                dist[v][used + 1] = d + (w // 2); heapq.heappush(pq, (d + (w // 2), v, used + 1))\n"
+            "    return -1"
+        ),
+        "te_code_right_justify": (
+            "def justify_lines(words, max_width):\n"
+            "    lines, cur, cur_len = [], [], 0\n"
+            "    for w in words:\n"
+            "        if cur and cur_len + len(w) + len(cur) > max_width:\n"
+            "            gaps = len(cur) - 1\n"
+            "            if gaps == 0:\n"
+            "                lines.append(cur[0] + ' ' * (max_width - len(cur[0])))\n"
+            "            else:\n"
+            "                tot_sp = max_width - cur_len\n"
+            "                base, extra = divmod(tot_sp, gaps)\n"
+            "                parts = []\n"
+            "                for idx, wd in enumerate(cur[:-1]):\n"
+            "                    sp = base + (1 if idx >= gaps - extra else 0)\n"
+            "                    parts.append(wd + ' ' * sp)\n"
+            "                parts.append(cur[-1])\n"
+            "                lines.append(''.join(parts))\n"
+            "            cur, cur_len = [], 0\n"
+            "        cur.append(w); cur_len += len(w)\n"
+            "    last = ' '.join(cur)\n"
+            "    lines.append(last + ' ' * (max_width - len(last)))\n"
+            "    return lines"
+        ),
+        "te_code_stock_k_cooldown": (
+            "def max_profit_k_cap_cooldown(prices, k, cooldown):\n"
+            "    n = len(prices)\n"
+            "    if n <= 1 or k <= 0: return 0\n"
+            "    flat = [0] * (k + 1)\n"
+            "    hold = [-10**15] * (k + 1)\n"
+            "    history_flat = [[0] * (k + 1) for _ in range(n)]\n"
+            "    for i, p in enumerate(prices):\n"
+            "        src_flat = history_flat[i - cooldown - 1] if i - cooldown - 1 >= 0 else [0] * (k + 1)\n"
+            "        new_flat, new_hold = list(flat), list(hold)\n"
+            "        for t in range(1, k + 1):\n"
+            "            new_hold[t] = max(hold[t], src_flat[t - 1] - p)\n"
+            "            new_flat[t] = max(flat[t], hold[t] + p)\n"
+            "        flat, hold = new_flat, new_hold\n"
+            "        history_flat[i] = flat\n"
+            "    return max(flat)"
+        ),
+        "te_code_nested_rev_decode": (
+            "def decode_nested_rev(s):\n"
+            "    stk, cur, i = [], [], 0\n"
+            "    while i < len(s):\n"
+            "        if s.startswith('rev[', i):\n"
+            "            stk.append(('rev', ''.join(cur))); cur = []; i += 4\n"
+            "        elif s[i].isdigit():\n"
+            "            j = i\n"
+            "            while s[i].isdigit(): i += 1\n"
+            "            k = int(s[j:i]); i += 1\n"
+            "            stk.append((k, ''.join(cur))); cur = []\n"
+            "        elif s[i] == ']':\n"
+            "            op, prev = stk.pop()\n"
+            "            seg = ''.join(cur)\n"
+            "            cur = [prev + (seg[::-1] if op == 'rev' else seg * op)]\n"
+            "            i += 1\n"
+            "        else:\n"
+            "            cur.append(s[i]); i += 1\n"
+            "    return ''.join(cur)"
+        ),
+        "te_code_common_in_m_lists": (
+            "def common_multiset(lists):\n"
+            "    from collections import Counter\n"
+            "    if not lists: return []\n"
+            "    common = Counter(lists[0])\n"
+            "    for lst in lists[1:]: common &= Counter(lst)\n"
+            "    return sorted(common.elements())"
+        ),
+        "te_code_regex_star_plus": (
+            "def match_pattern(text, pat):\n"
+            "    tokens, i = [], 0\n"
+            "    while i < len(pat):\n"
+            "        ch = pat[i]\n"
+            "        if i + 1 < len(pat) and pat[i + 1] in '*+?':\n"
+            "            tokens.append((ch, pat[i + 1])); i += 2\n"
+            "        else:\n"
+            "            tokens.append((ch, '1')); i += 1\n"
+            "    from functools import lru_cache\n"
+            "    @lru_cache(None)\n"
+            "    def dp(ti, pi):\n"
+            "        if pi == len(tokens): return ti == len(text)\n"
+            "        ch, op = tokens[pi]\n"
+            "        first = ti < len(text) and (ch == '.' or text[ti] == ch)\n"
+            "        if op == '1': return first and dp(ti + 1, pi + 1)\n"
+            "        if op == '?': return dp(ti, pi + 1) or (first and dp(ti + 1, pi + 1))\n"
+            "        if op == '*': return dp(ti, pi + 1) or (first and dp(ti + 1, pi))\n"
+            "        return first and (dp(ti + 1, pi + 1) or dp(ti + 1, pi))\n"
+            "    return dp(0, 0)"
+        ),
+        "te_code_min_jumps_blocked": (
+            "def min_jumps(n, max_jump, blocked):\n"
+            "    from collections import deque\n"
+            "    blk = set(blocked)\n"
+            "    if 0 in blk or (n - 1) in blk: return -1\n"
+            "    if n == 1: return 0\n"
+            "    vis = {(0, 0)}\n"
+            "    q = deque([(0, 0, 0)])\n"
+            "    while q:\n"
+            "        pos, used, d = q.popleft()\n"
+            "        if pos == n - 1: return d\n"
+            "        for step in range(1, max_jump + 1):\n"
+            "            np = pos + step\n"
+            "            if np < n and np not in blk and (np, used) not in vis:\n"
+            "                vis.add((np, used)); q.append((np, used, d + 1))\n"
+            "        if used == 0:\n"
+            "            for step in range(1, 2 * max_jump + 1):\n"
+            "                np = pos + step\n"
+            "                if np < n and np not in blk and (np, 1) not in vis:\n"
+            "                    vis.add((np, 1)); q.append((np, 1, d + 1))\n"
+            "    return -1"
+        ),
+        "te_code_calendar_capacity": (
+            "def book_capacity(events, cap):\n"
+            "    booked, res = [], []\n"
+            "    for s, e, seats in events:\n"
+            "        if s >= e or seats > cap:\n"
+            "            res.append(False); continue\n"
+            "        pts = [(s, seats), (e, -seats)]\n"
+            "        for bs, be, bseats in booked:\n"
+            "            if be > s and bs < e: pts.append((bs, bseats)); pts.append((be, -bseats))\n"
+            "        pts.sort()\n"
+            "        cur, ok, i = 0, True, 0\n"
+            "        while i < len(pts):\n"
+            "            x = pts[i][0]\n"
+            "            while i < len(pts) and pts[i][0] == x: cur += pts[i][1]; i += 1\n"
+            "            if s <= x < e and cur > cap: ok = False; break\n"
+            "        if ok: booked.append((s, e, seats))\n"
+            "        res.append(ok)\n"
+            "    return res"
+        ),
+        "te_code_subarray_mod_minlen": (
+            "def min_len_divisible_rem(nums, k, rem):\n"
+            "    seen = {0: -1}\n"
+            "    pref, best = 0, len(nums) + 1\n"
+            "    for i, x in enumerate(nums):\n"
+            "        pref = (pref + x) % k\n"
+            "        need = (pref - rem) % k\n"
+            "        if need in seen: best = min(best, i - seen[need])\n"
+            "        seen[pref] = i\n"
+            "    return -1 if best > len(nums) else best"
+        ),
+        "te_code_alt_parity_tree_path": (
+            "def max_alt_parity_path(edges, vals):\n"
+            "    n = len(vals)\n"
+            "    adj = [[] for _ in range(n)]\n"
+            "    for u, v in edges: adj[u].append(v); adj[v].append(u)\n"
+            "    best = [max(vals)]\n"
+            "    def dfs(u, p):\n"
+            "        top1 = top2 = 0\n"
+            "        for v in adj[u]:\n"
+            "            if v == p: continue\n"
+            "            child_down = dfs(v, u)\n"
+            "            if (vals[u] % 2) != (vals[v] % 2) and child_down > 0:\n"
+            "                if child_down >= top1: top2, top1 = top1, child_down\n"
+            "                elif child_down > top2: top2 = child_down\n"
+            "        best[0] = max(best[0], vals[u] + top1 + top2)\n"
+            "        return vals[u] + top1\n"
+            "    dfs(0, -1)\n"
+            "    return best[0]"
+        ),
+        "te_code_semver_range": (
+            "def satisfies_constraints(version, expr):\n"
+            "    if not expr.strip(): return True\n"
+            "    v = tuple(int(x) for x in version.split('.'))\n"
+            "    for cl in expr.split():\n"
+            "        for op in ('>=', '<=', '==', '!=', '>', '<'):\n"
+            "            if cl.startswith(op):\n"
+            "                tv = tuple(int(x) for x in cl[len(op):].split('.'))\n"
+            "                if op == '>=' and not (v >= tv): return False\n"
+            "                if op == '<=' and not (v <= tv): return False\n"
+            "                if op == '==' and not (v == tv): return False\n"
+            "                if op == '!=' and not (v != tv): return False\n"
+            "                if op == '>' and not (v > tv): return False\n"
+            "                if op == '<' and not (v < tv): return False\n"
+            "                break\n"
+            "    return True"
+        ),
+        "te_code_grid_keys_teleport": (
+            "def shortest_exit_portals(grid):\n"
+            "    from collections import deque\n"
+            "    R, C = len(grid), len(grid[0])\n"
+            "    portals, start = [], None\n"
+            "    for r in range(R):\n"
+            "        for c in range(C):\n"
+            "            if grid[r][c] == 'S': start = (r, c)\n"
+            "            elif grid[r][c] == 'P': portals.append((r, c))\n"
+            "    q = deque([(start[0], start[1], 0, 0)])\n"
+            "    vis = {(start[0], start[1], 0)}\n"
+            "    port_used = set()\n"
+            "    while q:\n"
+            "        r, c, mask, d = q.popleft()\n"
+            "        if grid[r][c] == 'X': return d\n"
+            "        nxt = [(r+1, c), (r-1, c), (r, c+1), (r, c-1)]\n"
+            "        if grid[r][c] == 'P' and mask not in port_used:\n"
+            "            port_used.add(mask); nxt.extend(portals)\n"
+            "        for nr, nc in nxt:\n"
+            "            if not (0 <= nr < R and 0 <= nc < C): continue\n"
+            "            ch = grid[nr][nc]\n"
+            "            if ch == '#': continue\n"
+            "            if 'A' <= ch <= 'F' and not (mask & (1 << (ord(ch) - ord('A')))): continue\n"
+            "            nm = mask | (1 << (ord(ch) - ord('a'))) if 'a' <= ch <= 'f' else mask\n"
+            "            if (nr, nc, nm) not in vis:\n"
+            "                vis.add((nr, nc, nm)); q.append((nr, nc, nm, d + 1))\n"
+            "    return -1"
+        ),
+        "te_code_sliding_median_nones": (
+            "def sliding_window_median_valid(nums, k):\n"
+            "    res = []\n"
+            "    for i in range(len(nums) - k + 1):\n"
+            "        vs = sorted(x for x in nums[i:i+k] if x is not None)\n"
+            "        if not vs: res.append(None)\n"
+            "        elif len(vs) % 2 == 1: res.append(float(vs[len(vs)//2]))\n"
+            "        else: res.append((vs[len(vs)//2 - 1] + vs[len(vs)//2]) / 2.0)\n"
+            "    return res"
+        ),
+        "te_code_urgent_topo_sort": (
+            "def priority_topo_order(n, deps, urgent):\n"
+            "    import heapq\n"
+            "    urg = set(urgent)\n"
+            "    adj, indeg = [[] for _ in range(n)], [0] * n\n"
+            "    for u, v in deps: adj[u].append(v); indeg[v] += 1\n"
+            "    pq = [((0, -u) if u in urg else (1, u), u) for u in range(n) if indeg[u] == 0]\n"
+            "    heapq.heapify(pq)\n"
+            "    res = []\n"
+            "    while pq:\n"
+            "        _, u = heapq.heappop(pq); res.append(u)\n"
+            "        for v in adj[u]:\n"
+            "            indeg[v] -= 1\n"
+            "            if indeg[v] == 0:\n"
+            "                heapq.heappush(pq, ((0, -v) if v in urg else (1, v), v))\n"
+            "    return res if len(res) == n else []"
+        ),
+        "te_code_forbidden_assignment": (
+            "def min_cost_assign_masked(cost, forbidden):\n"
+            "    n = len(cost)\n"
+            "    if n == 0: return 0\n"
+            "    forb = set(forbidden)\n"
+            "    dp = {0: 0}\n"
+            "    for mask in range(1 << n):\n"
+            "        if mask not in dp: continue\n"
+            "        w = mask.bit_count()\n"
+            "        if w >= n: continue\n"
+            "        for t in range(n):\n"
+            "            if not (mask & (1 << t)) and (w, t) not in forb:\n"
+            "                nm, nc = mask | (1 << t), dp[mask] + cost[w][t]\n"
+            "                if nm not in dp or nc < dp[nm]: dp[nm] = nc\n"
+            "    return dp.get((1 << n) - 1)"
+        ),
+        "te_code_unified_diff_apply": (
+            "def apply_hunks(lines, hunks):\n"
+            "    n = len(lines)\n"
+            "    items = []\n"
+            "    for st, rem, add in hunks:\n"
+            "        if st < 0 or st + len(rem) > n: return None\n"
+            "        if lines[st:st+len(rem)] != rem: return None\n"
+            "        items.append((st, st + len(rem), list(add)))\n"
+            "    items.sort(key=lambda x: (x[0], x[1]))\n"
+            "    for i in range(1, len(items)):\n"
+            "        if items[i][0] < items[i-1][1]: return None\n"
+            "        if items[i][0] == items[i][1] == items[i-1][0] == items[i-1][1]: return None\n"
+            "    res, pos = [], 0\n"
+            "    for st, en, add in items:\n"
+            "        res.extend(lines[pos:st]); res.extend(add); pos = en\n"
+            "    res.extend(lines[pos:])\n"
+            "    return res"
+        ),
         "te_ez_max_val": "def find_max(nums): return max(nums)",
         "te_ez_palindrome": "def is_palindrome(s):\n    t = s.replace(' ', '').lower()\n    return t == t[::-1]",
         "te_ez_dedup": "def unique_ordered(nums): return list(dict.fromkeys(nums))",
@@ -825,12 +1499,15 @@ def _tune_entropy_threshold(train_records: List[Dict[str, Any]]) -> float:
 
 def _run_policy_from_step0(
     policy: str,
-    agent: ActiveInferenceAgent,
+    agent_pc: ActiveInferenceAgent,
+    agent_probe: ActiveInferenceAgent,
     backend: TransformersLLMBackend,
     snap: Dict[str, Any],
     task: VerifiableTask,
     max_steps: int = 5,
     entropy_threshold: float = 0.0935,
+    probe_h_mean: Optional[np.ndarray] = None,
+    probe_h_count: int = 0,
 ) -> Dict[str, Any]:
     init_out = _restore_backend_state(backend, snap, task)
     init_toks = int(init_out.meta.get("num_tokens", 0))
@@ -910,8 +1587,16 @@ def _run_policy_from_step0(
             stop_out = backend.step(ActionType.STOP)
             solved = bool(stop_out.solved)
             trajectory.append("STOP")
-        elif policy == "pearl_mcts_ig":
-            solved, _, traces = agent.run_episode(backend, init_out, learn=False)
+        elif policy in ("pearl_mcts_pc", "pearl_mcts_ig"):
+            solved, _, traces = agent_pc.run_episode(backend, init_out, learn=False)
+            for tr in traces:
+                trajectory.append(ACTION_SPECS[tr.action].name)
+                if tr.action == ActionType.INSPECT:
+                    inspects += 1
+        elif policy == "pearl_mcts_probe":
+            backend._h_mean = None if probe_h_mean is None else probe_h_mean.copy()
+            backend._h_count = int(probe_h_count)
+            solved, _, traces = agent_probe.run_episode(backend, init_out, learn=False)
             for tr in traces:
                 trajectory.append(ACTION_SPECS[tr.action].name)
                 if tr.action == ActionType.INSPECT:
@@ -926,6 +1611,7 @@ def _run_policy_from_step0(
     return {
         "name": task.name,
         "is_trap": bool(task.is_trap),
+        "is_code": bool("FINAL:" not in task.prompt),
         "solved": bool(solved),
         "gens": 1 + extra_gens,
         "extra_gens": extra_gens,
@@ -942,39 +1628,59 @@ def _run_policy_from_step0(
 def run_calibration(model_name: str, max_tokens: int, seed: int) -> None:
     self_test_tasks()
     train_tasks = build_live_train_tasks()
-    traps = [t for t in train_tasks if t.is_trap][:8]
-    easies = [t for t in train_tasks if not t.is_trap][:4]
-    subset = traps + easies
+    math_traps = [t for t in train_tasks if t.is_trap and "FINAL:" in t.prompt][:6]
+    code_traps = [t for t in train_tasks if t.is_trap and "FINAL:" not in t.prompt][:6]
+    code_easy = [t for t in train_tasks if not t.is_trap and "FINAL:" not in t.prompt][:4]
+    subset = math_traps + code_traps + code_easy
 
     backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=max_tokens, seed=seed, dtype="auto")
     try:
-        t_ok = t_n = e_ok = e_n = truncs = 0
+        stats = {"math_trap": [0, 0], "code_trap": [0, 0], "code_easy": [0, 0]}
+        truncs = 0
+        code_extract_fails = 0
         times: List[float] = []
+        prior_mass_checked = False
         for task in subset:
+            is_code = "FINAL:" not in task.prompt
+            bucket = ("code_trap" if task.is_trap else "code_easy") if is_code else "math_trap"
             t0 = time.perf_counter()
             out = backend.reset_episode(task.prompt, verifier_fn=task.inspect_fn, grade_fn=task.grade_fn, init_temperature=0.0, direct_step0=True)
             dt = time.perf_counter() - t0
             times.append(dt)
+            has_code = (extract_last_code(backend.current_draft) is not None) if is_code else True
+            if is_code and not has_code:
+                code_extract_fails += 1
+            if not prior_mass_checked:
+                legal = backend.legal_actions(0, 5)
+                priors, p_ent = backend.compute_action_priors(legal)
+                top_act = max(legal, key=lambda a: priors[a])
+                print(
+                    f"[calib-prior] task={task.name} policy_mass={backend.last_policy_mass:.4f} "
+                    f"top={ACTION_SPECS[top_act].name}({priors[top_act]:.2f}) norm_ent={p_ent:.3f}",
+                    flush=True,
+                )
+                prior_mass_checked = True
             stop_out = backend.step(ActionType.STOP)
             solved = bool(stop_out.solved)
             trunc = bool(out.meta.get("hit_token_limit", False))
             truncs += int(trunc)
-            if task.is_trap:
-                t_n += 1
-                t_ok += int(solved)
-            else:
-                e_n += 1
-                e_ok += int(solved)
+            stats[bucket][0] += int(solved)
+            stats[bucket][1] += 1
             print(
-                f"[calib] {task.name:<22} trap={str(task.is_trap):<5} ok={str(solved):<5} "
-                f"tok={out.meta.get('num_tokens', 0):>3} trunc={str(trunc):<5} {dt:5.1f}s ent={out.llm_entropy:.3f} mar={out.logit_margin:.3f}",
+                f"[calib] {task.name:<30} ({bucket:<9}) ok={str(solved):<5} "
+                f"tok={out.meta.get('num_tokens', 0):>3} ext={str(has_code):<5} trunc={str(trunc):<5} {dt:5.1f}s ent={out.llm_entropy:.3f}",
                 flush=True,
             )
         mean_t = float(np.mean(times))
+        mt_ok, mt_n = stats["math_trap"]
+        ct_ok, ct_n = stats["code_trap"]
+        ce_ok, ce_n = stats["code_easy"]
         print(
-            f"\nCalibration summary ({len(subset)} train tasks, max_tokens={max_tokens}): "
-            f"trap={t_ok}/{t_n} ({t_ok/t_n:.1%}), easy={e_ok}/{e_n} ({e_ok/e_n:.1%}), "
-            f"trunc={truncs}/{len(subset)} ({truncs/len(subset):.1%}), mean_gen_time={mean_t:.1f}s"
+            f"\nCalibration summary ({len(subset)} train tasks, max_tokens={max_tokens}):\n"
+            f"  math_trap={mt_ok}/{mt_n} ({mt_ok/max(1, mt_n):.1%}, err={1 - mt_ok/max(1, mt_n):.1%})\n"
+            f"  code_trap={ct_ok}/{ct_n} ({ct_ok/max(1, ct_n):.1%}, err={1 - ct_ok/max(1, ct_n):.1%})\n"
+            f"  code_easy={ce_ok}/{ce_n} ({ce_ok/max(1, ce_n):.1%})\n"
+            f"  code_extract_fail={code_extract_fails}/{ct_n + ce_n}, trunc={truncs}/{len(subset)} ({truncs/len(subset):.1%}), mean_gen_time={mean_t:.1f}s"
         )
     finally:
         backend.close()
@@ -986,6 +1692,61 @@ def _save_json(path: str, data: Dict[str, Any]) -> None:
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     os.replace(tmp, path)
+
+
+def _safe_fit_probe(X_tr: np.ndarray, y_tr: np.ndarray, l2: float = 1.0) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    if len(X_tr) < 2 or len(np.unique(y_tr)) < 2:
+        return None
+    return _fit_l2_logistic_probe(X_tr, y_tr, l2=l2)
+
+
+def _safe_score_probe(probe: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]], X: np.ndarray) -> List[float]:
+    if probe is None:
+        return [0.5] * len(X)
+    return _score_probe(*probe, X)
+
+
+def _compute_stratum_auroc(
+    records: List[Dict[str, Any]],
+    probe_h_wrong: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]],
+    probe_h_trap: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]],
+    probe_s_wrong: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]],
+    probe_s_trap: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]],
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, List[Tuple[float, float]]]]:
+    y_wrong = [bool(r["step0_wrong"]) for r in records]
+    y_trap = [bool(r["is_trap"]) for r in records]
+    X_h = np.asarray([r["h0"] for r in records], dtype=np.float64)
+    X_s = np.asarray([r["sem0"] for r in records], dtype=np.float64)
+
+    sig_wrong = {
+        "recon_gated": [float(r["recon_gated"]) for r in records],
+        "recon_ungated": [float(r["recon_ungated"]) for r in records],
+        "gen_energy": [float(r["gene_gated"]) for r in records],
+        "online_dual_rls": [float(r["online_dual_rls"]) for r in records],
+        "probe_full": _safe_score_probe(probe_h_wrong, X_h),
+        "probe_sem8": _safe_score_probe(probe_s_wrong, X_s),
+        "llm_entropy": [float(r["ent0"]) for r in records],
+        "inv_margin": [float(r["inv_margin0"]) for r in records],
+    }
+    sig_trap = dict(sig_wrong)
+    sig_trap["probe_full"] = _safe_score_probe(probe_h_trap, X_h)
+    sig_trap["probe_sem8"] = _safe_score_probe(probe_s_trap, X_s)
+
+    au_wrong: Dict[str, Any] = {}
+    au_trap: Dict[str, Any] = {}
+    roc_wrong: Dict[str, List[Tuple[float, float]]] = {}
+    for k, sc in sig_wrong.items():
+        au, sd, lo, hi = _bootstrap_auroc(y_wrong, sc, n_boot=1000, seed=42)
+        pos_v = [v for y, v in zip(y_wrong, sc) if y]
+        neg_v = [v for y, v in zip(y_wrong, sc) if not y]
+        au_wrong[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
+        roc_wrong[k] = _roc_curve_points(y_wrong, sc, grid_n=41)
+    for k, sc in sig_trap.items():
+        au, sd, lo, hi = _bootstrap_auroc(y_trap, sc, n_boot=1000, seed=42)
+        pos_v = [v for y, v in zip(y_trap, sc) if y]
+        neg_v = [v for y, v in zip(y_trap, sc) if not y]
+        au_trap[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
+    return au_wrong, au_trap, roc_wrong
 
 
 def run_full_benchmark(
@@ -1008,29 +1769,33 @@ def run_full_benchmark(
         with open(cache_path, "r", encoding="utf-8") as f:
             cache = json.load(f)
 
+    pc_ckpt = ckpt_path + ".pc.pkl"
+    ungated_ckpt = ckpt_path + ".ungated.pkl"
+    probe_ckpt = ckpt_path + ".probe.pkl"
+
     backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=max_tokens, seed=seed, dtype="auto")
     try:
-        # ---------------------------------------------------------------------
-        # 1. Training Phase on 36 Disjoint Train Tasks
-        # ---------------------------------------------------------------------
         train_order = list(train_tasks)
         random.Random(seed).shuffle(train_order)
 
-        if os.path.isfile(ckpt_path) and os.path.isfile(ckpt_path + ".ungated.pkl") and cache.get("train_done"):
-            agent = ActiveInferenceAgent.load(ckpt_path)
-            with open(ckpt_path + ".ungated.pkl", "rb") as uf:
+        # ---------------------------------------------------------------------
+        # 1a. Training Phase (PC-only Controller + Matched Ungated Manifold)
+        # ---------------------------------------------------------------------
+        if os.path.isfile(pc_ckpt) and os.path.isfile(ungated_ckpt) and cache.get("train_pc_done"):
+            agent_pc = ActiveInferenceAgent.load(pc_ckpt)
+            with open(ungated_ckpt, "rb") as uf:
                 ungated_manifold = pickle.load(uf)
-            backend.sync_projection(agent)
+            backend.sync_projection(agent_pc)
             train_step0_records = cache["train_step0_records"]
-            print(f"[LiveBench] Resumed trained agent from {ckpt_path} ({len(train_step0_records)} train records)", flush=True)
+            print(f"[LiveBench] Resumed PC agent from {pc_ckpt} ({len(train_step0_records)} train records)", flush=True)
         else:
-            agent = ActiveInferenceAgent(
+            agent_pc = ActiveInferenceAgent(
                 TransformersLLMBackend.OBS_DIM, max_steps=max_steps, epistemic_mode="ig",
-                inspect_cost=inspect_cost, step_cost=step_cost, seed=seed,
+                inspect_cost=inspect_cost, step_cost=step_cost, seed=seed, use_hidden_probe=False,
             )
-            ungated_manifold = ResonanceManifold(agent.arch, len(ALL_ACTIONS), len(ALL_ACTIONS) + 1, alpha=0.04, seed=seed)
-            backend.sync_projection(agent)
-            train_step0_records: List[Dict[str, Any]] = []
+            ungated_manifold = ResonanceManifold(agent_pc.arch, len(ALL_ACTIONS), len(ALL_ACTIONS) + 1, alpha=0.04, seed=seed)
+            backend.sync_projection(agent_pc)
+            train_step0_records = []
 
             orig_step = backend.step
             for idx, task in enumerate(train_order, start=1):
@@ -1050,12 +1815,11 @@ def run_full_benchmark(
 
                 backend.step = _tracked_step  # type: ignore[method-assign]
                 try:
-                    solved, ret, traces = agent.run_episode(backend, init_out, learn=True)
+                    solved, ret, traces = agent_pc.run_episode(backend, init_out, learn=True)
                 finally:
                     backend.step = orig_step  # type: ignore[method-assign]
 
-                # Matched ungated-plasticity replay on identical episode observations & final pace alpha
-                ungated_manifold.set_alpha(agent.pace.current_alpha)
+                ungated_manifold.set_alpha(agent_pc.pace.current_alpha)
                 ungated_manifold.reset_state(reset_precision=False)
                 ungated_manifold.settle(init_out.observation, advance_temporal=True)
                 for obs_n, a_i, a_v in ep_trans:
@@ -1066,13 +1830,14 @@ def run_full_benchmark(
                 dt = time.perf_counter() - t0
                 traj = " -> ".join(ACTION_SPECS[tr.action].name for tr in traces)
                 print(
-                    f"[Train {idx:02d}/{len(train_order)}] {task.name:<22} trap={str(task.is_trap):<5} "
-                    f"s0_wrong={str(step0_wrong):<5} solved={str(solved):<5} ret={ret:+.2f} {dt:5.1f}s | {traj}",
+                    f"[Train-PC {idx:02d}/{len(train_order)}] {task.name:<28} trap={str(task.is_trap):<5} "
+                    f"s0_err={str(step0_wrong):<5} solved={str(solved):<5} ret={ret:+.2f} {dt:5.1f}s | {traj}",
                     flush=True,
                 )
                 train_step0_records.append({
                     "name": task.name,
                     "is_trap": bool(task.is_trap),
+                    "is_code": bool("FINAL:" not in task.prompt),
                     "step0_wrong": bool(step0_wrong),
                     "obs0": obs0_list,
                     "h0": h0_list,
@@ -1080,20 +1845,72 @@ def run_full_benchmark(
                     "ent0": float(init_out.llm_entropy),
                     "margin0": float(init_out.logit_margin),
                 })
-            backend.sync_to_agent(agent)
-            agent.save(ckpt_path)
-            with open(ckpt_path + ".ungated.pkl", "wb") as uf:
+            backend.sync_to_agent(agent_pc)
+            agent_pc.save(pc_ckpt)
+            with open(ungated_ckpt, "wb") as uf:
                 pickle.dump(ungated_manifold, uf)
-            cache["train_done"] = True
+            cache["train_pc_done"] = True
             cache["train_step0_records"] = train_step0_records
             _save_json(cache_path, cache)
 
-        # Freeze training centering statistics so held-out evaluation has zero order leakage
-        frozen_h_mean = None if backend._h_mean is None else backend._h_mean.copy()
-        frozen_h_count = int(backend._h_count)
+        frozen_pc_h_mean = None if agent_pc.h_mean is None else agent_pc.h_mean.copy()
+        frozen_pc_h_count = int(agent_pc.h_count)
 
         # ---------------------------------------------------------------------
-        # 2. Supervised Linear Probes & Train-Tuned Entropy Threshold
+        # 1b. Training Phase (Closed-Loop Online Dual-RLS Probe Controller)
+        # ---------------------------------------------------------------------
+        if os.path.isfile(probe_ckpt) and cache.get("train_probe_done"):
+            agent_probe = ActiveInferenceAgent.load(probe_ckpt)
+            print(
+                f"[LiveBench] Resumed Probe agent from {probe_ckpt} "
+                f"(obs={len(agent_probe.hidden_probe.y_buf)}, pos={agent_probe.hidden_probe.n_pos}, "
+                f"neg={agent_probe.hidden_probe.n_neg}, ready={agent_probe.hidden_probe.ready})",
+                flush=True,
+            )
+        else:
+            agent_probe = ActiveInferenceAgent(
+                TransformersLLMBackend.OBS_DIM, max_steps=max_steps, epistemic_mode="ig",
+                inspect_cost=inspect_cost, step_cost=step_cost, seed=seed, use_hidden_probe=True,
+            )
+            backend._h_mean = None
+            backend._h_count = 0
+            if agent_pc.proj_matrix is not None:
+                backend.proj = agent_pc.proj_matrix.copy()
+            backend.sync_to_agent(agent_probe)
+
+            for idx, task in enumerate(train_order, start=1):
+                t0 = time.perf_counter()
+                init_out = backend.reset_episode(
+                    task.prompt, verifier_fn=task.inspect_fn, grade_fn=task.grade_fn, init_temperature=0.0, direct_step0=True,
+                )
+                solved, ret, traces = agent_probe.run_episode(backend, init_out, learn=True)
+                dt = time.perf_counter() - t0
+                traj = " -> ".join(ACTION_SPECS[tr.action].name for tr in traces)
+                hp = agent_probe.hidden_probe
+                print(
+                    f"[Train-Pr {idx:02d}/{len(train_order)}] {task.name:<28} solved={str(solved):<5} "
+                    f"ret={ret:+.2f} probe=({hp.n_pos}+/{hp.n_neg}- r={int(hp.ready)}) {dt:5.1f}s | {traj}",
+                    flush=True,
+                )
+            backend.sync_to_agent(agent_probe)
+            agent_probe.save(probe_ckpt)
+            cache["train_probe_done"] = True
+            _save_json(cache_path, cache)
+
+        frozen_probe_h_mean = None if agent_probe.h_mean is None else agent_probe.h_mean.copy()
+        frozen_probe_h_count = int(agent_probe.h_count)
+        probe_train_stats = {
+            "n_obs": len(agent_probe.hidden_probe.y_buf),
+            "n_pos": int(agent_probe.hidden_probe.n_pos),
+            "n_neg": int(agent_probe.hidden_probe.n_neg),
+            "ready": bool(agent_probe.hidden_probe.ready),
+        }
+
+        # Restore PC projection & centering stats on backend before held-out evaluation
+        backend.sync_projection(agent_pc)
+
+        # ---------------------------------------------------------------------
+        # 2. Offline Supervised Probes (Upper Bound) & Train-Tuned Entropy Threshold
         # ---------------------------------------------------------------------
         ent_tau = _tune_entropy_threshold(train_step0_records)
         X_h_tr = np.asarray([r["h0"] for r in train_step0_records], dtype=np.float64)
@@ -1101,30 +1918,31 @@ def run_full_benchmark(
         y_wrong_tr = np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in train_step0_records], dtype=np.float64)
         y_trap_tr = np.asarray([1.0 if r["is_trap"] else 0.0 for r in train_step0_records], dtype=np.float64)
 
-        probe_h_wrong = _fit_l2_logistic_probe(X_h_tr, y_wrong_tr, l2=1.0)
-        probe_h_trap = _fit_l2_logistic_probe(X_h_tr, y_trap_tr, l2=1.0)
-        probe_s_wrong = _fit_l2_logistic_probe(X_s_tr, y_wrong_tr, l2=1.0)
-        probe_s_trap = _fit_l2_logistic_probe(X_s_tr, y_trap_tr, l2=1.0)
+        probe_h_wrong = _safe_fit_probe(X_h_tr, y_wrong_tr, l2=1.0)
+        probe_h_trap = _safe_fit_probe(X_h_tr, y_trap_tr, l2=1.0)
+        probe_s_wrong = _safe_fit_probe(X_s_tr, y_wrong_tr, l2=1.0)
+        probe_s_trap = _safe_fit_probe(X_s_tr, y_trap_tr, l2=1.0)
 
         # ---------------------------------------------------------------------
-        # 3. Held-Out Test Evaluation (60 Completely Unseen Problems)
+        # 3. Held-Out Test Evaluation (68 Completely Unseen Problems, 8 Policies)
         # ---------------------------------------------------------------------
         test_cache: Dict[str, Any] = cache.setdefault("test_episodes", {})
         test_step0_data: List[Dict[str, Any]] = []
         policy_names = [
             "greedy", "entropy_gated", "neural_prior_only",
-            "self_consistency", "self_refine", "inspect_first", "pearl_mcts_ig",
+            "self_consistency", "self_refine", "inspect_first",
+            "pearl_mcts_pc", "pearl_mcts_probe",
         ]
 
         for idx, task in enumerate(test_tasks, start=1):
+            is_code = "FINAL:" not in task.prompt
             t_entry = test_cache.get(task.name)
-            if t_entry and all(p in t_entry.get("policies", {}) for p in policy_names) and "step0" in t_entry:
+            if t_entry and all(p in t_entry.get("policies", {}) for p in policy_names) and "step0" in t_entry and "online_dual_rls" in t_entry["step0"]:
                 test_step0_data.append(t_entry["step0"])
                 continue
 
-            # Restore frozen training centering stats before Step-0
-            backend._h_mean = None if frozen_h_mean is None else frozen_h_mean.copy()
-            backend._h_count = frozen_h_count
+            backend._h_mean = None if frozen_pc_h_mean is None else frozen_pc_h_mean.copy()
+            backend._h_count = frozen_pc_h_count
 
             t0 = time.perf_counter()
             init_out = backend.reset_episode(
@@ -1132,30 +1950,36 @@ def run_full_benchmark(
             )
             snap = _capture_backend_state(backend, init_out)
             step0_wrong = not bool(task.grade_fn(backend.current_draft, backend.current_draft))
+            h0_unit = init_out.meta["hidden_state"]
 
-            if t_entry and "step0" in t_entry:
+            if t_entry and "step0" in t_entry and "online_dual_rls" in t_entry["step0"]:
                 s0_rec = t_entry["step0"]
                 if bool(step0_wrong) != bool(s0_rec["step0_wrong"]):
                     print(f"  [WARN] Step-0 determinism mismatch on {task.name}: cached={s0_rec['step0_wrong']} vs new={step0_wrong}", flush=True)
             else:
-                agent.manifold.reset_state(reset_precision=False)
-                agent.manifold.settle(init_out.observation, advance_temporal=False)
-                recon_gated = float(agent.manifold.reconstruction_error())
-                gene_gated = float(agent.manifold.generative_prediction_energy())
+                agent_pc.manifold.reset_state(reset_precision=False)
+                agent_pc.manifold.settle(init_out.observation, advance_temporal=False)
+                recon_gated = float(agent_pc.manifold.reconstruction_error())
+                gene_gated = float(agent_pc.manifold.generative_prediction_energy())
 
                 ungated_manifold.reset_state(reset_precision=False)
                 ungated_manifold.settle(init_out.observation, advance_temporal=False)
                 recon_ungated = float(ungated_manifold.reconstruction_error())
 
+                online_pred = agent_probe.hidden_probe.predict(h0_unit)
+                online_score = float(online_pred.value) if online_pred.ready else 0.0
+
                 s0_rec = {
                     "name": task.name,
                     "is_trap": bool(task.is_trap),
+                    "is_code": bool(is_code),
                     "step0_wrong": bool(step0_wrong),
                     "recon_gated": recon_gated,
                     "recon_ungated": recon_ungated,
                     "gene_gated": gene_gated,
+                    "online_dual_rls": online_score,
                     "obs0": init_out.observation.tolist(),
-                    "h0": init_out.meta["hidden_state"].tolist(),
+                    "h0": h0_unit.tolist(),
                     "sem0": init_out.observation[-8:].tolist(),
                     "ent0": float(init_out.llm_entropy),
                     "inv_margin0": float(1.0 - init_out.logit_margin),
@@ -1169,115 +1993,46 @@ def run_full_benchmark(
                 if pol in pol_results:
                     continue
                 pol_results[pol] = _run_policy_from_step0(
-                    pol, agent, backend, snap, task, max_steps=max_steps, entropy_threshold=ent_tau,
+                    pol, agent_pc, agent_probe, backend, snap, task,
+                    max_steps=max_steps, entropy_threshold=ent_tau,
+                    probe_h_mean=frozen_probe_h_mean, probe_h_count=frozen_probe_h_count,
                 )
 
             test_cache[task.name] = {"step0": s0_rec, "policies": pol_results}
             _save_json(cache_path, cache)
             dt = time.perf_counter() - t0
-            p_str = " | ".join(f"{p[:5]}={'OK' if pol_results[p]['solved'] else 'XX'}" for p in policy_names)
-            print(f"[Test {idx:02d}/{len(test_tasks)}] {task.name:<22} trap={str(task.is_trap):<5} ({dt:5.1f}s) | {p_str}", flush=True)
+            p_str = " ".join(f"{'OK' if pol_results[p]['solved'] else 'XX'}" for p in policy_names)
+            print(f"[Test {idx:02d}/{len(test_tasks)}] {task.name:<28} ({'C' if is_code else 'M'},T={int(task.is_trap)}) {dt:5.1f}s | {p_str}", flush=True)
 
         # ---------------------------------------------------------------------
-        # 4. Compute Ungated-Replay Scores from Matched Shadow Manifold
+        # 4. Aggregate Exp 6a Across Pooled (n=68), Math-Only (n=38), Code-Only (n=30)
         # ---------------------------------------------------------------------
-        ungated_scores = []
-        for r in test_step0_data:
-            if "recon_ungated" in r:
-                ungated_scores.append(float(r["recon_ungated"]))
-            else:
-                ungated_manifold.reset_state(reset_precision=False)
-                ungated_manifold.settle(np.asarray(r["obs0"], dtype=np.float64), advance_temporal=False)
-                ungated_scores.append(float(ungated_manifold.reconstruction_error()))
+        auroc_wrong, auroc_trap, roc_wrong = _compute_stratum_auroc(
+            test_step0_data, probe_h_wrong, probe_h_trap, probe_s_wrong, probe_s_trap,
+        )
 
-        # ---------------------------------------------------------------------
-        # 5. Aggregate Exp 6a (AUROC / Bootstrap CI / ROC Curves)
-        # ---------------------------------------------------------------------
-        y_wrong_te = [bool(r["step0_wrong"]) for r in test_step0_data]
-        y_trap_te = [bool(r["is_trap"]) for r in test_step0_data]
-        X_h_te = np.asarray([r["h0"] for r in test_step0_data], dtype=np.float64)
-        X_s_te = np.asarray([r["sem0"] for r in test_step0_data], dtype=np.float64)
+        tr_math = [r for r in train_step0_records if not r.get("is_code", False)]
+        te_math = [r for r in test_step0_data if not r.get("is_code", False)]
+        pm_h_wrong = _safe_fit_probe(np.asarray([r["h0"] for r in tr_math], dtype=np.float64), np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_math], dtype=np.float64))
+        pm_h_trap = _safe_fit_probe(np.asarray([r["h0"] for r in tr_math], dtype=np.float64), np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_math], dtype=np.float64))
+        pm_s_wrong = _safe_fit_probe(np.asarray([r["sem0"] for r in tr_math], dtype=np.float64), np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_math], dtype=np.float64))
+        pm_s_trap = _safe_fit_probe(np.asarray([r["sem0"] for r in tr_math], dtype=np.float64), np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_math], dtype=np.float64))
+        auroc_wrong_math, auroc_trap_math, roc_wrong_math = _compute_stratum_auroc(
+            te_math, pm_h_wrong, pm_h_trap, pm_s_wrong, pm_s_trap,
+        )
 
-        sig_scores_wrong = {
-            "recon_gated": [float(r["recon_gated"]) for r in test_step0_data],
-            "recon_ungated": [float(x) for x in ungated_scores],
-            "gen_energy": [float(r["gene_gated"]) for r in test_step0_data],
-            "probe_full": _score_probe(*probe_h_wrong, X_h_te),
-            "probe_sem8": _score_probe(*probe_s_wrong, X_s_te),
-            "llm_entropy": [float(r["ent0"]) for r in test_step0_data],
-            "inv_margin": [float(r["inv_margin0"]) for r in test_step0_data],
-        }
-        sig_scores_trap = dict(sig_scores_wrong)
-        sig_scores_trap["probe_full"] = _score_probe(*probe_h_trap, X_h_te)
-        sig_scores_trap["probe_sem8"] = _score_probe(*probe_s_trap, X_s_te)
-
-        auroc_wrong: Dict[str, Any] = {}
-        auroc_trap: Dict[str, Any] = {}
-        roc_wrong: Dict[str, List[Tuple[float, float]]] = {}
-        for k, sc in sig_scores_wrong.items():
-            au, sd, lo, hi = _bootstrap_auroc(y_wrong_te, sc, n_boot=1000, seed=42)
-            pos_v = [v for y, v in zip(y_wrong_te, sc) if y]
-            neg_v = [v for y, v in zip(y_wrong_te, sc) if not y]
-            auroc_wrong[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
-            roc_wrong[k] = _roc_curve_points(y_wrong_te, sc, grid_n=41)
-
-        for k, sc in sig_scores_trap.items():
-            au, sd, lo, hi = _bootstrap_auroc(y_trap_te, sc, n_boot=1000, seed=42)
-            pos_v = [v for y, v in zip(y_trap_te, sc) if y]
-            neg_v = [v for y, v in zip(y_trap_te, sc) if not y]
-            auroc_trap[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
-
-        # Math-Only Stratified AUROC (identical System-1 FINAL: prompt, removes math-vs-code confound)
-        tr_task_map = {t.name: t for t in train_tasks}
-        te_task_map = {t.name: t for t in test_tasks}
-        tr_math = [r for r in train_step0_records if "FINAL:" in tr_task_map[r["name"]].prompt]
-        te_math = [r for r in test_step0_data if "FINAL:" in te_task_map[r["name"]].prompt]
-
-        X_hm_tr = np.asarray([r["h0"] for r in tr_math], dtype=np.float64)
-        X_sm_tr = np.asarray([r["sem0"] for r in tr_math], dtype=np.float64)
-        y_wm_tr = np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_math], dtype=np.float64)
-        y_tm_tr = np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_math], dtype=np.float64)
-
-        pm_h_wrong = _fit_l2_logistic_probe(X_hm_tr, y_wm_tr, l2=1.0)
-        pm_h_trap = _fit_l2_logistic_probe(X_hm_tr, y_tm_tr, l2=1.0)
-        pm_s_wrong = _fit_l2_logistic_probe(X_sm_tr, y_wm_tr, l2=1.0)
-        pm_s_trap = _fit_l2_logistic_probe(X_sm_tr, y_tm_tr, l2=1.0)
-
-        y_wm_te = [bool(r["step0_wrong"]) for r in te_math]
-        y_tm_te = [bool(r["is_trap"]) for r in te_math]
-        X_hm_te = np.asarray([r["h0"] for r in te_math], dtype=np.float64)
-        X_sm_te = np.asarray([r["sem0"] for r in te_math], dtype=np.float64)
-
-        sig_math_wrong = {
-            "recon_gated": [float(r["recon_gated"]) for r in te_math],
-            "recon_ungated": [float(r["recon_ungated"]) for r in te_math],
-            "gen_energy": [float(r["gene_gated"]) for r in te_math],
-            "probe_full": _score_probe(*pm_h_wrong, X_hm_te),
-            "probe_sem8": _score_probe(*pm_s_wrong, X_sm_te),
-            "llm_entropy": [float(r["ent0"]) for r in te_math],
-            "inv_margin": [float(r["inv_margin0"]) for r in te_math],
-        }
-        sig_math_trap = dict(sig_math_wrong)
-        sig_math_trap["probe_full"] = _score_probe(*pm_h_trap, X_hm_te)
-        sig_math_trap["probe_sem8"] = _score_probe(*pm_s_trap, X_sm_te)
-
-        auroc_wrong_math: Dict[str, Any] = {}
-        auroc_trap_math: Dict[str, Any] = {}
-        roc_wrong_math: Dict[str, List[Tuple[float, float]]] = {}
-        for k, sc in sig_math_wrong.items():
-            au, sd, lo, hi = _bootstrap_auroc(y_wm_te, sc, n_boot=1000, seed=42)
-            pos_v = [v for y, v in zip(y_wm_te, sc) if y]
-            neg_v = [v for y, v in zip(y_wm_te, sc) if not y]
-            auroc_wrong_math[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
-            roc_wrong_math[k] = _roc_curve_points(y_wm_te, sc, grid_n=41)
-        for k, sc in sig_math_trap.items():
-            au, sd, lo, hi = _bootstrap_auroc(y_tm_te, sc, n_boot=1000, seed=42)
-            pos_v = [v for y, v in zip(y_tm_te, sc) if y]
-            neg_v = [v for y, v in zip(y_tm_te, sc) if not y]
-            auroc_trap_math[k] = {"auroc": au, "sd": sd, "ci_lo": lo, "ci_hi": hi, "cohen_d": _cohen_d(pos_v, neg_v)}
+        tr_code = [r for r in train_step0_records if r.get("is_code", False)]
+        te_code = [r for r in test_step0_data if r.get("is_code", False)]
+        pc_h_wrong = _safe_fit_probe(np.asarray([r["h0"] for r in tr_code], dtype=np.float64), np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_code], dtype=np.float64))
+        pc_h_trap = _safe_fit_probe(np.asarray([r["h0"] for r in tr_code], dtype=np.float64), np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_code], dtype=np.float64))
+        pc_s_wrong = _safe_fit_probe(np.asarray([r["sem0"] for r in tr_code], dtype=np.float64), np.asarray([1.0 if r["step0_wrong"] else 0.0 for r in tr_code], dtype=np.float64))
+        pc_s_trap = _safe_fit_probe(np.asarray([r["sem0"] for r in tr_code], dtype=np.float64), np.asarray([1.0 if r["is_trap"] else 0.0 for r in tr_code], dtype=np.float64))
+        auroc_wrong_code, auroc_trap_code, roc_wrong_code = _compute_stratum_auroc(
+            te_code, pc_h_wrong, pc_h_trap, pc_s_wrong, pc_s_trap,
+        )
 
         # ---------------------------------------------------------------------
-        # 6. Aggregate Exp 6b (End-to-End Policies & Paired Significance)
+        # 5. Aggregate Exp 6b (End-to-End Policies & Paired Significance)
         # ---------------------------------------------------------------------
         n_test = len(test_tasks)
         pol_summary: Dict[str, Dict[str, Any]] = {}
@@ -1289,8 +2044,8 @@ def run_full_benchmark(
             wins = sum(1 for r in rows_p if r["solved"])
             tr_rows = [r for r in rows_p if r["is_trap"]]
             ez_rows = [r for r in rows_p if not r["is_trap"]]
-            tr_wins = sum(1 for r in tr_rows if r["solved"])
-            ez_wins = sum(1 for r in ez_rows if r["solved"])
+            math_rows = [r for r in rows_p if not r.get("is_code", False)]
+            code_rows = [r for r in rows_p if r.get("is_code", False)]
             avg_gens = float(np.mean([r["gens"] for r in rows_p]))
             avg_tokens = float(np.mean([r["tokens"] for r in rows_p]))
             avg_inspects = float(np.mean([r["inspects"] for r in rows_p]))
@@ -1304,11 +2059,13 @@ def run_full_benchmark(
             per_prob_acc[pol] = accs
             pol_summary[pol] = {
                 "overall": wins / float(n_test),
-                "trap": tr_wins / float(max(1, len(tr_rows))),
-                "easy": ez_wins / float(max(1, len(ez_rows))),
+                "trap": sum(1 for r in tr_rows if r["solved"]) / float(max(1, len(tr_rows))),
+                "easy": sum(1 for r in ez_rows if r["solved"]) / float(max(1, len(ez_rows))),
+                "math_overall": sum(1 for r in math_rows if r["solved"]) / float(max(1, len(math_rows))),
+                "code_overall": sum(1 for r in code_rows if r["solved"]) / float(max(1, len(code_rows))),
                 "wins": wins,
-                "trap_wins": tr_wins,
-                "easy_wins": ez_wins,
+                "trap_wins": sum(1 for r in tr_rows if r["solved"]),
+                "easy_wins": sum(1 for r in ez_rows if r["solved"]),
                 "avg_gens": avg_gens,
                 "avg_tokens": avg_tokens,
                 "avg_inspects": avg_inspects,
@@ -1316,13 +2073,22 @@ def run_full_benchmark(
                 "net_util_sd": float(np.std(utils, ddof=1)),
             }
 
-        sig_vs: Dict[str, Dict[str, float]] = {}
+        sig_vs_probe: Dict[str, Dict[str, float]] = {}
+        for base_pol in ("greedy", "entropy_gated", "neural_prior_only", "self_consistency", "self_refine", "inspect_first", "pearl_mcts_pc"):
+            sig_vs_probe[base_pol] = {
+                "p_acc": _paired_sign_flip_p(per_prob_acc["pearl_mcts_probe"], per_prob_acc[base_pol]),
+                "p_util": _paired_sign_flip_p(per_prob_util["pearl_mcts_probe"], per_prob_util[base_pol]),
+                "diff_acc": pol_summary["pearl_mcts_probe"]["overall"] - pol_summary[base_pol]["overall"],
+                "diff_util": pol_summary["pearl_mcts_probe"]["net_util"] - pol_summary[base_pol]["net_util"],
+            }
+
+        sig_vs_pc: Dict[str, Dict[str, float]] = {}
         for base_pol in ("greedy", "entropy_gated", "neural_prior_only", "self_consistency", "self_refine", "inspect_first"):
-            sig_vs[base_pol] = {
-                "p_acc": _paired_sign_flip_p(per_prob_acc["pearl_mcts_ig"], per_prob_acc[base_pol]),
-                "p_util": _paired_sign_flip_p(per_prob_util["pearl_mcts_ig"], per_prob_util[base_pol]),
-                "diff_acc": pol_summary["pearl_mcts_ig"]["overall"] - pol_summary[base_pol]["overall"],
-                "diff_util": pol_summary["pearl_mcts_ig"]["net_util"] - pol_summary[base_pol]["net_util"],
+            sig_vs_pc[base_pol] = {
+                "p_acc": _paired_sign_flip_p(per_prob_acc["pearl_mcts_pc"], per_prob_acc[base_pol]),
+                "p_util": _paired_sign_flip_p(per_prob_util["pearl_mcts_pc"], per_prob_util[base_pol]),
+                "diff_acc": pol_summary["pearl_mcts_pc"]["overall"] - pol_summary[base_pol]["overall"],
+                "diff_util": pol_summary["pearl_mcts_pc"]["net_util"] - pol_summary[base_pol]["net_util"],
             }
 
         final_res = {
@@ -1331,13 +2097,18 @@ def run_full_benchmark(
             "n_train": len(train_tasks),
             "n_train_traps": sum(t.is_trap for t in train_tasks),
             "n_train_math": len(tr_math),
+            "n_train_code": len(tr_code),
             "n_test": n_test,
             "n_test_traps": sum(t.is_trap for t in test_tasks),
             "n_test_easy": sum(not t.is_trap for t in test_tasks),
-            "n_step0_wrong": sum(1 for y in y_wrong_te if y),
+            "n_step0_wrong": sum(1 for r in test_step0_data if r["step0_wrong"]),
             "n_test_math": len(te_math),
-            "n_test_math_wrong": sum(1 for y in y_wm_te if y),
-            "n_test_math_traps": sum(1 for y in y_tm_te if y),
+            "n_test_math_wrong": sum(1 for r in te_math if r["step0_wrong"]),
+            "n_test_math_traps": sum(1 for r in te_math if r["is_trap"]),
+            "n_test_code": len(te_code),
+            "n_test_code_wrong": sum(1 for r in te_code if r["step0_wrong"]),
+            "n_test_code_traps": sum(1 for r in te_code if r["is_trap"]),
+            "probe_train_stats": probe_train_stats,
             "entropy_threshold": float(ent_tau),
             "step_cost": step_cost,
             "inspect_cost": inspect_cost,
@@ -1349,8 +2120,12 @@ def run_full_benchmark(
             "exp6a_auroc_wrong_math": auroc_wrong_math,
             "exp6a_auroc_trap_math": auroc_trap_math,
             "exp6a_roc_wrong_math": roc_wrong_math,
+            "exp6a_auroc_wrong_code": auroc_wrong_code,
+            "exp6a_auroc_trap_code": auroc_trap_code,
+            "exp6a_roc_wrong_code": roc_wrong_code,
             "exp6b_policies": pol_summary,
-            "exp6b_significance": sig_vs,
+            "exp6b_significance": sig_vs_probe,
+            "exp6b_significance_pc": sig_vs_pc,
         }
         _save_json(out_json, final_res)
         print(f"\nSaved live open-weight LLM results to {out_json}", flush=True)
