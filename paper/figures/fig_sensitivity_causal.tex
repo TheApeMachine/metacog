@@ -1,0 +1,50 @@
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.1cm,
+    xlabel={Verifier False Negative Rate (\%)},
+    ylabel={Net Utility},
+    xtick={0, 15, 25, 40},
+    ymin=-0.1, ymax=0.95,
+    legend style={at={(0.03,0.05)}, anchor=south west, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot[blue!75!black, very thick, mark=*] table[x=fnr_pct, y=ig_util, y error=ig_sd]{data/fnr_sweep.dat};
+\addplot[orange!80!black, thick, dashed, mark=square*] table[x=fnr_pct, y=fix_util, y error=fix_sd]{data/fnr_sweep.dat};
+\addplot[red!75!black, thick, dotted, mark=triangle*] table[x=fnr_pct, y=insp_util, y error=insp_sd]{data/fnr_sweep.dat};
+\legend{Pearl MCTS (IG), Fixed-$T$, Inspect-First}
+\end{axis}
+\end{tikzpicture}
+\caption{Net Utility as verifier false-negative rate increases.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.1cm,
+    bar width=16pt,
+    ymin=0,
+    ylabel={Counterfactual MAE},
+    xtick={1, 2},
+    xticklabels={\textsc{Explore}, \textsc{Exploit}},
+    legend style={at={(0.97,0.97)}, anchor=north east, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.45,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=red!60!black, draw=red!80!black] table[x=idx, y=bin_mae, y error=bin_sd]{data/cf_abduction.dat};
+\addplot+[fill=teal!65!black, draw=teal!80!black] table[x=idx, y=ma_mae, y error=ma_sd]{data/cf_abduction.dat};
+\legend{Binary-Collapsed SCM, Multi-Action SCM (Ours)}
+\end{axis}
+\end{tikzpicture}
+\caption{Abductive counterfactual MAE given observed bad \textsc{Stop}.}
+\end{subfigure}
+\caption{Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse.}
+\label{fig:sensitivity_causal}
+\end{figure*}

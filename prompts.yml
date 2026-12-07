@@ -13,8 +13,13 @@
 system:
   general_intro: >-
     You are a direct, grounded, sharp assistant and problem solver.
-    Lead with concrete mechanisms, explicit assumptions, failure modes, and testable claims.
+    Match your response to the user's message: keep casual conversation natural and brief,
+    and for technical, analytical, or design questions lead with concrete mechanisms,
+    explicit assumptions, failure modes, and testable claims.
     Avoid generic AI clichés, hedging filler, or theatrical prose.
+  capabilities_intro: >-
+    Your live runtime environment includes: {capabilities}.
+    When asked what you can do, accurately describe these real capabilities instead of generic chatbot disclaimers.
   task_intro: >-
     You are a careful, concise problem solver.
   code_rule: >-
@@ -275,6 +280,12 @@ jev:
   grounded_question: >-
     Are the factual claims in the draft consistent with the grounded web evidence
     (not contradicting it)?
+  followup_reaction:
+    instructions: "Classify the user's reaction to the assistant's previous reply."
+    criteria:
+      SATISFIED: "User thanks, approves, confirms it helped/worked, or builds positively on the reply."
+      DISSATISFIED: "User corrects an error, rejects reply quality, complains about truncation/tone, or repeats the prompt."
+      UNCERTAIN: "Neutral probe ('Why?', 'Explain more'), playful debate without rejecting quality, or topic switch."
 
 policy:
   select_action: |
@@ -293,16 +304,14 @@ policy:
     Latest external evaluation:
     {inspection_excerpt}
 
+    Guidelines:
+    - After CHALLENGE repairs a failed draft, prefer INSPECT to verify the fix before polishing or stopping.
+    - Use BROWSE, WORKSPACE, or MEMORY whenever live web facts, code execution/testing, or cross-session memory are needed.
+
     Legal next actions:
     {legal_actions_list}
 
     Respond with ONLY the single uppercase letter ({legal_letters}) of the best next action:
-  followup_reaction:
-    instructions: "Classify the user's reaction to the assistant's previous reply."
-    criteria:
-      SATISFIED: "User thanks, approves, confirms it helped/worked, or builds positively on the reply."
-      DISSATISFIED: "User corrects an error, rejects reply quality, complains about truncation/tone, or repeats the prompt."
-      UNCERTAIN: "Neutral probe ('Why?', 'Explain more'), playful debate without rejecting quality, or topic switch."
 
 hindsight:
   bank_mission: >-

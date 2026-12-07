@@ -177,6 +177,7 @@ class SimulatedTrapLLM:
 
 
 class TransformersLLMBackend:
+    JEV_DIM = 12
     OBS_DIM = 36
 
     _POLICY_SPECS: Dict[ActionType, Tuple[str, str]] = {
@@ -268,8 +269,10 @@ class TransformersLLMBackend:
         self._h_mean: Optional[np.ndarray] = None
         self._h_count: int = 0
         self._last_prior_entropy: float = 0.5
+        self.last_policy_mass: float = 1.0
         self.last_jev_delta: Optional[float] = None
         self.draft_status, self.step_count, self.last_rep_ratio = 0.0, 0, 0.0
+        self.last_action: Optional[ActionType] = None
         self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin = 0.0, 0.0, 1.0
 
     @property
@@ -300,21 +303,41 @@ class TransformersLLMBackend:
                 continue
             if a == ActionType.INSPECT and (abs(self.draft_status) > 0.1 or step >= max_steps - 1):
                 continue
+            if a == ActionType.EXPLOIT and has_cand and self.last_action == ActionType.EXPLOIT:
+                continue
+            if a == ActionType.EXPLOIT and has_cand and self.draft_status <= -0.5:
+                continue
             legal.append(a)
         return legal or list(self.available_actions)
+
+    def sync_projection(self, agent: Any) -> None:
+        """Persist/restore the hidden-state projection matrix on the agent checkpoint."""
+        hidden_dim = int(self.proj.shape[1])
+        if getattr(agent, "proj_matrix", None) is not None:
+            if getattr(agent, "proj_hidden_size", None) != hidden_dim or agent.proj_matrix.shape != self.proj.shape:
+                raise ValueError(
+                    f"Checkpoint projection mismatch: agent has shape {agent.proj_matrix.shape} "
+                    f"(hidden={agent.proj_hidden_size}), model expects {self.proj.shape} (hidden={hidden_dim})."
+                )
+            self.proj = agent.proj_matrix.copy()
+        else:
+            agent.proj_matrix = self.proj.copy()
+            agent.proj_hidden_size = hidden_dim
 
     def compute_action_priors(self, legal_acts: List[ActionType]) -> Tuple[Dict[ActionType, float], float]:
         if len(legal_acts) <= 1:
             priors = {a: 1.0 for a in legal_acts}
             self._last_prior_entropy = 0.0
+            self.last_policy_mass = 1.0
             return priors, 0.0
 
         legal_lines = [f"{self._POLICY_SPECS[a][0]}: {self._POLICY_SPECS[a][1]}" for a in legal_acts]
         legal_letters = "/".join(self._POLICY_SPECS[a][0] for a in legal_acts)
         has_cand = self._has_candidate(self.current_draft)
+        last_act_name = ACTION_SPECS[self.last_action].name if self.last_action is not None else "NONE"
         draft_meta = (
-            f"step={self.step_count}, status={self.draft_status:+.2f}, rep={self.last_rep_ratio:.2f}, truncated={self.current_draft_truncated}"
-            if has_cand else "no candidate draft yet"
+            f"step={self.step_count}, last_action={last_act_name}, status={self.draft_status:+.2f}, rep={self.last_rep_ratio:.2f}, truncated={self.current_draft_truncated}"
+            if has_cand else f"no candidate draft yet (last_action={last_act_name})"
         )
         policy_prompt = self.prompts.render(
             "policy.select_action",
@@ -333,6 +356,7 @@ class TransformersLLMBackend:
         last_logits = self.torch.nan_to_num(out.logits[0, -1, :].float(), nan=-1e4, posinf=1e4, neginf=-1e4)
 
         action_logits: List[float] = []
+        tids_per_act: List[List[int]] = []
         for a in legal_acts:
             letter = self._POLICY_SPECS[a][0]
             cand_ids: List[int] = []
@@ -346,12 +370,21 @@ class TransformersLLMBackend:
                     cand_ids.append(int(ids[-1]))
             if not cand_ids:
                 raise RuntimeError(f"Could not map policy letter '{letter}' to a vocabulary token ID.")
+            tids_per_act.append(cand_ids)
             action_logits.append(max(float(last_logits[tid].item()) for tid in cand_ids))
 
-        arr = np.asarray(action_logits, dtype=np.float64)
+        full_probs = self.torch.softmax(last_logits, dim=-1)
+        all_tids = sorted({tid for tids in tids_per_act for tid in tids})
+        self.last_policy_mass = float(self.torch.sum(full_probs[all_tids]).item()) if all_tids else 0.0
+
+        policy_temp = 2.75
+        arr = np.asarray(action_logits, dtype=np.float64) / policy_temp
         arr -= np.max(arr)
         exp_arr = np.exp(arr)
         probs_arr = exp_arr / np.sum(exp_arr)
+        floor_alpha = 0.15
+        probs_arr = (1.0 - floor_alpha) * probs_arr + floor_alpha / float(len(legal_acts))
+        probs_arr /= np.sum(probs_arr)
         ent = -float(np.sum(probs_arr * np.log(np.maximum(probs_arr, 1e-12))))
         norm_ent = ent / math.log(float(len(legal_acts)))
         self._last_prior_entropy = norm_ent
@@ -374,15 +407,6 @@ class TransformersLLMBackend:
     def commit_chat_turn(self, user_prompt: str, assistant_reply: str) -> None:
         if user_prompt.strip() and assistant_reply.strip():
             self.chat_history = (self.chat_history + [{"role": "user", "content": user_prompt}, {"role": "assistant", "content": assistant_reply}])[-(self.max_history_turns * 2):]
-
-    def prompt_routing_signals(self) -> Tuple[Optional[Tuple[float, float, float]], bool]:
-        if self.prompt_intent is None:
-            return None, True
-        p_web = float(self.prompt_intent.get("needs_web", 0.0)) if (self.enable_tools and self.browser is not None) else 0.0
-        p_ws = float(self.prompt_intent.get("needs_workspace", 0.0)) if (self.enable_tools and self.workspace is not None) else 0.0
-        p_mem = float(self.prompt_intent.get("needs_memory", 0.0)) if (self.hindsight is not None and self.hindsight.is_connected) else 0.0
-        needs_deep = float(self.prompt_intent.get("needs_deep_thinking", 0.65)) >= 0.45
-        return (p_web, p_ws, p_mem), needs_deep
 
     @staticmethod
     def _candidate_rank_key(cand: DraftCandidate) -> Tuple[int, int, float, float]:
@@ -481,7 +505,20 @@ class TransformersLLMBackend:
         no_repeat = self.prompts.render("system.no_repeat_rule")
         grd = self._grounding_context() if include_grounding else ""
         history = self.chat_history if include_history else []
-        sys_parts = [p for p in (sys_intro, code_rule, no_repeat, self._format_hint()) if p]
+        cap_intro = ""
+        if self.chat_mode:
+            caps: List[str] = []
+            if self.enable_tools and self.browser is not None:
+                caps.append("live web browsing & page inspection via Playwright Chromium")
+            if self.enable_tools and self.workspace is not None:
+                caps.append(f"a sandboxed project workspace ({self.workspace.exec_mode_label}) for creating, editing, and running code & tests")
+            if self.hindsight is not None and self.hindsight.is_connected:
+                caps.append("persistent cross-session Hindsight long-term memory (recall, reflect, mental models, directives)")
+            if self.jev is not None and self.jev.active:
+                caps.append("12-dimension System-1 draft evaluation and iterative self-challenge")
+            if caps:
+                cap_intro = self.prompts.render("system.capabilities_intro", capabilities="; ".join(caps))
+        sys_parts = [p for p in (sys_intro, cap_intro, code_rule, no_repeat, self._format_hint()) if p]
         messages = [
             {"role": "system", "content": " ".join(sys_parts) + grd},
             *history,
@@ -520,6 +557,7 @@ class TransformersLLMBackend:
         self._last_prior_entropy = 0.5
         self.last_jev_delta = None
         self.draft_status, self.step_count, self.last_rep_ratio = 0.0, 0, 0.0
+        self.last_action = None
         self.last_gen_entropy, self.last_gen_surprisal, self.last_gen_margin = 0.0, 0.0, 1.0
 
         # Collect relevant long-term context from Hindsight before Step 0
@@ -541,6 +579,7 @@ class TransformersLLMBackend:
 
     def step(self, action: ActionType) -> StepOutcome:
         self.step_count += 1
+        self.last_action = action
         spec = ACTION_SPECS[action]
 
         if action == ActionType.STOP:
@@ -570,6 +609,8 @@ class TransformersLLMBackend:
                         active_cand.draft_status = d_stat
                         active_cand.verifier_signal = v_sig
                         active_cand.workspace_ok = ws_ok
+                        self.draft_status = d_stat
+                        self.last_inspection = report
                 best_cand = self._select_best_candidate()
                 if best_cand is not None and self.active_candidate_idx is not None:
                     active_cand = self.candidates[self.active_candidate_idx]
@@ -719,25 +760,27 @@ class TransformersLLMBackend:
             )
             self.draft_status, self.last_inspection, self.last_critique = 0.0, "", ""
             out = self._generate_and_measure(
-                user_msg, temperature=0.95, update_draft=True, repetition_penalty=1.08, top_p=0.95, action_label="EXPLORE",
+                user_msg, temperature=spec.temperature, update_draft=True, repetition_penalty=1.08, top_p=0.95, action_label="EXPLORE",
             )
             self.cog_ws.hypotheses.append(self._summarize_thesis(out.text))
             return out
 
         if action == ActionType.CHALLENGE:
             base_draft = self.current_draft
+            base_inspection = self.last_inspection
             best_cand = self._select_best_candidate()
             if best_cand is not None and best_cand.text.strip() and self.active_candidate_idx is not None:
                 active_cand = self.candidates[self.active_candidate_idx]
                 if self._candidate_rank_key(best_cand) > self._candidate_rank_key(active_cand) and best_cand.jev_composite is not None:
                     base_draft = best_cand.text
+                    base_inspection = best_cand.jev_report or self.last_inspection
             critique_text = ""
             if self.chat_mode and base_draft.strip():
                 diag_prompt = self.prompts.render(
                     "actions.challenge.diagnose",
                     task_prompt=self.task_prompt,
                     current_draft=base_draft[:2600],
-                    last_inspection=self.last_inspection or "No external evaluation yet; identify structural, empirical, or logical gaps.",
+                    last_inspection=base_inspection or "No external evaluation yet; identify structural, empirical, or logical gaps.",
                 )
                 saved_cb = self.stream_cb
                 self.stream_cb = None
@@ -755,11 +798,11 @@ class TransformersLLMBackend:
             if critique_text:
                 critique_dir = self.prompts.render(
                     "actions.challenge.with_critique",
-                    last_inspection=self.last_inspection or "Self-diagnosis mode",
+                    last_inspection=base_inspection or "Self-diagnosis mode",
                     surgical_critique=critique_text,
                 )
-            elif self.last_inspection:
-                critique_dir = self.prompts.render("actions.challenge.with_inspection", last_inspection=self.last_inspection)
+            elif base_inspection:
+                critique_dir = self.prompts.render("actions.challenge.with_inspection", last_inspection=base_inspection)
             else:
                 critique_dir = self.prompts.render("actions.challenge.self_critique")
             user_msg = self.prompts.render(
@@ -776,26 +819,40 @@ class TransformersLLMBackend:
             return out
 
         if not self._has_candidate(self.current_draft):
-            user_msg = self.prompts.render(
-                "initial_draft.grounded",
-                task_prompt=self.task_prompt,
-                format_hint=self._format_hint(),
-            )
+            has_grounding = bool(self._grounding_context())
+            if is_general_chat and not has_grounding:
+                user_msg = self.task_prompt
+                action_label = "EXPLOIT(direct)"
+            else:
+                user_msg = self.prompts.render(
+                    "initial_draft.grounded" if is_general_chat else "initial_draft.task",
+                    task_prompt=self.task_prompt,
+                    format_hint=self._format_hint(),
+                )
+                action_label = "EXPLOIT(grounded)"
             self.draft_status, self.last_inspection = 0.0, ""
-            return self._generate_and_measure(user_msg, temperature=spec.temperature, update_draft=True, repetition_penalty=1.04, action_label="EXPLOIT(grounded)")
+            return self._generate_and_measure(user_msg, temperature=spec.temperature, update_draft=True, repetition_penalty=1.04, action_label=action_label)
 
         if self.chat_mode and len(self.candidates) >= 2:
             ranked = sorted(self.candidates, key=self._candidate_rank_key, reverse=True)
             cand_a = ranked[0]
-            cand_b = next((c for c in ranked[1:] if ngram_repetition_ratio(cand_a.text, c.text) < 0.75), ranked[1])
-            user_msg = self.prompts.render(
-                "actions.exploit.synthesize",
-                task_prompt=self.task_prompt,
-                candidate_a=cand_a.text[:2200],
-                candidate_b=cand_b.text[:2200],
-            )
-            self.draft_status, self.last_inspection = 0.0, ""
-            return self._generate_and_measure(user_msg, temperature=spec.temperature, update_draft=True, repetition_penalty=1.05, action_label="EXPLOIT(synth)")
+            if cand_a.draft_status >= -0.5 and not cand_a.hit_token_limit:
+                cand_b = next(
+                    (
+                        c for c in ranked[1:]
+                        if c.draft_status >= -0.5 and not c.hit_token_limit and ngram_repetition_ratio(cand_a.text, c.text) < 0.50
+                    ),
+                    None,
+                )
+                if cand_b is not None:
+                    user_msg = self.prompts.render(
+                        "actions.exploit.synthesize",
+                        task_prompt=self.task_prompt,
+                        candidate_a=cand_a.text[:2200],
+                        candidate_b=cand_b.text[:2200],
+                    )
+                    self.draft_status, self.last_inspection = 0.0, ""
+                    return self._generate_and_measure(user_msg, temperature=spec.temperature, update_draft=True, repetition_penalty=1.05, action_label="EXPLOIT(synth)")
 
         best_cand = self._select_best_candidate()
         base_draft = best_cand.text if (best_cand is not None and best_cand.text.strip()) else self.current_draft
@@ -879,10 +936,13 @@ class TransformersLLMBackend:
         ], dtype=np.float64)
 
         dims = self.prompts.jev_dimensions()
-        jev_vec = np.array([
+        raw_jev = [
             (2.0 * float(self.jev.last_scores[k]) - 1.0) if (self.jev is not None and k in self.jev.last_scores) else 0.0
             for k, _, _ in dims
-        ], dtype=np.float64)
+        ]
+        if len(raw_jev) < self.JEV_DIM:
+            raw_jev.extend([0.0] * (self.JEV_DIM - len(raw_jev)))
+        jev_vec = np.array(raw_jev[:self.JEV_DIM], dtype=np.float64)
         return np.concatenate([telemetry, jev_vec, sem]), has_web, has_ws, has_mem
 
     def _find_final_norm_module(self) -> Optional[Any]:
@@ -944,32 +1004,43 @@ class TransformersLLMBackend:
 
         class _StreamingLogitMetricsProcessor(BaseProc):
             def __init__(self_proc) -> None:
-                self_proc.ents: List[float] = []
-                self_proc.surps: List[float] = []
-                self_proc.margins: List[float] = []
+                self_proc.ent_sum: Optional[Any] = None
+                self_proc.surp_sum: Optional[Any] = None
+                self_proc.margin_sum: Optional[Any] = None
+                self_proc.n_steps: int = 0
+                self_proc.n_surps: int = 0
                 self_proc._prev_log_probs: Optional[Any] = None
 
             def __call__(self_proc, input_ids: Any, scores: Any) -> Any:
                 if self_proc._prev_log_probs is not None:
-                    prev_tok = int(input_ids[0, -1].item())
-                    self_proc.surps.append(float((-self_proc._prev_log_probs[prev_tok]).item()))
+                    s_val = -self_proc._prev_log_probs[input_ids[0, -1]]
+                    self_proc.surp_sum = s_val if self_proc.surp_sum is None else (self_proc.surp_sum + s_val)
+                    self_proc.n_surps += 1
                 clean = torch.nan_to_num(scores[0].float(), nan=-1e4, posinf=1e4, neginf=-1e4)
                 lp = torch.log_softmax(clean, dim=-1)
                 probs = torch.exp(lp)
-                self_proc.ents.append(float((-torch.sum(probs * lp)).item()))
+                e_val = -torch.sum(probs * lp)
                 k = min(2, probs.shape[-1])
-                top2 = torch.topk(probs, k=k, dim=-1).values
-                self_proc.margins.append(float((top2[0] - top2[1]).item()) if k == 2 else 1.0)
+                if k == 2:
+                    top2 = torch.topk(probs, k=2, dim=-1).values
+                    m_val = top2[0] - top2[1]
+                else:
+                    m_val = torch.ones((), dtype=lp.dtype, device=lp.device)
+                self_proc.ent_sum = e_val if self_proc.ent_sum is None else (self_proc.ent_sum + e_val)
+                self_proc.margin_sum = m_val if self_proc.margin_sum is None else (self_proc.margin_sum + m_val)
+                self_proc.n_steps += 1
                 self_proc._prev_log_probs = lp.detach()
                 return scores
 
             def finalize(self_proc, last_tok_id: Optional[int]) -> Tuple[float, float, float]:
                 if self_proc._prev_log_probs is not None and last_tok_id is not None and last_tok_id >= 0:
-                    self_proc.surps.append(float((-self_proc._prev_log_probs[last_tok_id]).item()))
+                    s_val = -self_proc._prev_log_probs[last_tok_id]
+                    self_proc.surp_sum = s_val if self_proc.surp_sum is None else (self_proc.surp_sum + s_val)
+                    self_proc.n_surps += 1
                 self_proc._prev_log_probs = None
-                m_ent = float(sum(self_proc.ents) / len(self_proc.ents)) if self_proc.ents else 0.0
-                m_surp = float(sum(self_proc.surps) / len(self_proc.surps)) if self_proc.surps else 0.0
-                m_mar = float(sum(self_proc.margins) / len(self_proc.margins)) if self_proc.margins else 1.0
+                m_ent = float((self_proc.ent_sum / self_proc.n_steps).item()) if (self_proc.n_steps > 0 and self_proc.ent_sum is not None) else 0.0
+                m_surp = float((self_proc.surp_sum / self_proc.n_surps).item()) if (self_proc.n_surps > 0 and self_proc.surp_sum is not None) else 0.0
+                m_mar = float((self_proc.margin_sum / self_proc.n_steps).item()) if (self_proc.n_steps > 0 and self_proc.margin_sum is not None) else 1.0
                 return m_ent, m_surp, m_mar
 
         logit_proc = _StreamingLogitMetricsProcessor()

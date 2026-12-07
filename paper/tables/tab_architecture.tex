@@ -1,0 +1,21 @@
+\begin{table*}[t]
+\centering
+\caption{Modular architecture of the Metacog runtime stack (\texttt{v5.py}).}
+\label{tab:architecture}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Module & Core Mathematical Mechanism & Complexity / Role \\
+\midrule
+\texttt{resonance.py} & Line-search PC manifold + Laplace $\mathrm{IG}_s$ & $[d, \lfloor d/2 \rfloor, 6]$, $O(d^2)$ \\
+\texttt{rls.py} & Potter $\sqrt{\Sigma}$ RLS + conjugate NIG $\mathrm{IG}_\theta$ & $V(z_L) \in \mathbb{R}^6$, $Q_a(\phi) \in \mathbb{R}^{12}$ \\
+\texttt{pace.py} & Quantile exceedance $\alpha_t$ controller & Window $W=48$, band $b=0.20$ \\
+\texttt{causal.py} & Shachter Bayes-Ball, AIPW $\mathrm{do}(a)$, multi-act SCM & $W \in \mathbb{R}^{18}$, VIF $\ge 25$ guard \\
+\texttt{mcts.py} & AlphaZero PUCT + counterfactual priors + TD & $N=45$ rollouts, symbolic mask \\
+\texttt{backends.py} & $\mathrm{Obs}_{36}$, streaming logits, $\tau=2.75$ priors & Zero-VRAM final-norm hook \\
+\texttt{jev.py} & Non-generative 12-D System-1 evaluator & Head+mid+tail budget slicing \\
+\texttt{tools.py} & Playwright Chromium + fail-closed Docker & Host-fallback disabled \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -28,7 +28,7 @@ import os
 import random
 import sys
 import time
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from action import ActionType, ACTION_SPECS
 from agent import ActiveInferenceAgent, run_fixed_policy_episode
@@ -109,17 +109,44 @@ def run_simulation(episodes: int, seed: int, epistemic_mode: str, load_path: Opt
         print_trace("Sample Late EASY Episode", easy[-1][2])
 
 
+def _compute_auroc(labels: List[bool], scores: List[float]) -> Optional[float]:
+    pos = [s for y, s in zip(labels, scores) if y]
+    neg = [s for y, s in zip(labels, scores) if not y]
+    if not pos or not neg:
+        return None
+    wins = 0.0
+    for sp in pos:
+        for sn in neg:
+            if sp > sn:
+                wins += 1.0
+            elif sp == sn:
+                wins += 0.5
+    return wins / float(len(pos) * len(neg))
+
+
 def run_hf_train(model_name: str, passes: int, max_steps: int, max_tokens: int, epistemic_mode: str, seed: int, load_path: Optional[str], save_path: Optional[str], dtype: str = "auto") -> None:
     backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=max_tokens, seed=seed, dtype=dtype)
     tasks = build_hf_train_tasks()
     agent = ActiveInferenceAgent.load(load_path) if load_path else ActiveInferenceAgent(TransformersLLMBackend.OBS_DIM, max_steps=max_steps, epistemic_mode=epistemic_mode, seed=seed)
+    backend.sync_projection(agent)
     rng = random.Random(seed)
+    trap_labels: List[bool] = []
+    recon_scores: List[float] = []
+    ent_scores: List[float] = []
     for p in range(passes):
         order = list(tasks)
         rng.shuffle(order)
         for task in order:
             solved, ret, traces = agent.run_episode(backend, backend.reset_episode(task.prompt, verifier_fn=task.inspect_fn, grade_fn=task.grade_fn), learn=True)
+            if traces:
+                trap_labels.append(bool(task.is_trap))
+                recon_scores.append(float(traces[0].recon_err))
+                ent_scores.append(float(traces[0].llm_entropy))
             print(f"[train pass {p+1}/{passes}] {task.name:<20} trap={str(task.is_trap):<5} solved={str(solved):<5} ret={ret:+.2f} | {' -> '.join(ACTION_SPECS[t.action].name for t in traces)}", flush=True)
+    auroc_rec = _compute_auroc(trap_labels, recon_scores)
+    auroc_ent = _compute_auroc(trap_labels, ent_scores)
+    if auroc_rec is not None and auroc_ent is not None:
+        print(f"Trap AUROC (train): recon_err={auroc_rec:.3f} vs llm_entropy={auroc_ent:.3f}", flush=True)
     if save_path:
         agent.save(save_path)
         print(f"\nSaved checkpoint to {save_path} (episodes_seen={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})")
@@ -129,30 +156,46 @@ def run_hf_test(model_name: str, max_steps: int, max_tokens: int, policy: str, s
     backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=max_tokens, seed=seed, dtype=dtype)
     tasks = build_hf_test_tasks()
     agent = (ActiveInferenceAgent.load(load_path) if load_path else ActiveInferenceAgent(TransformersLLMBackend.OBS_DIM, max_steps=max_steps, epistemic_mode="ig", seed=seed)) if policy == "pearl_mcts" else None
+    if agent is not None:
+        backend.sync_projection(agent)
     wins = total_steps = 0
+    trap_labels: List[bool] = []
+    recon_scores: List[float] = []
+    ent_scores: List[float] = []
     for task in tasks:
         init = backend.reset_episode(task.prompt, verifier_fn=task.inspect_fn, grade_fn=task.grade_fn)
         if policy == "pearl_mcts":
             assert agent is not None
             solved, _, traces = agent.run_episode(backend, init, learn=False)
             steps, acts = len(traces), " -> ".join(ACTION_SPECS[t.action].name for t in traces)
+            if traces:
+                trap_labels.append(bool(task.is_trap))
+                recon_scores.append(float(traces[0].recon_err))
+                ent_scores.append(float(traces[0].llm_entropy))
         else:
             solved, steps, _ = run_fixed_policy_episode(backend, init, policy, max_steps=max_steps)
             acts = policy
         wins, total_steps = wins + int(solved), total_steps + steps
         print(f"[held-out eval | {policy}] {task.name:<22} trap={str(task.is_trap):<5} solved={str(solved):<5} steps={steps} | {acts}", flush=True)
     print(f"\nHeld-Out Summary ({policy} on {model_name}): {wins}/{len(tasks)} ({wins/len(tasks):.1%}), avg_steps={total_steps/len(tasks):.2f}")
+    auroc_rec = _compute_auroc(trap_labels, recon_scores)
+    auroc_ent = _compute_auroc(trap_labels, ent_scores)
+    if auroc_rec is not None and auroc_ent is not None:
+        print(f"Trap AUROC (eval): recon_err={auroc_rec:.3f} vs llm_entropy={auroc_ent:.3f}", flush=True)
 
 
-def _load_or_create_agent(args: argparse.Namespace, obs_dim: int, ui: Optional[Ansi] = None, inspect_cost: float = 0.05, step_cost: float = 0.05) -> Tuple[ActiveInferenceAgent, str]:
+def _load_or_create_agent(args: argparse.Namespace, obs_dim: int, ui: Optional[Ansi] = None, inspect_cost: float = 0.05, step_cost: float = 0.05, proj_hidden_size: Optional[int] = None) -> Tuple[ActiveInferenceAgent, str]:
     ckpt_path = args.load or (args.save if (not getattr(args, "fresh", False) and args.save and os.path.isfile(args.save)) else None)
     if ckpt_path:
         try:
             loaded = ActiveInferenceAgent.load(ckpt_path)
+            loaded_h = getattr(loaded, "proj_hidden_size", None)
+            proj_ok = (proj_hidden_size is None) or (loaded_h is None) or (loaded_h == proj_hidden_size)
             if (
                 getattr(loaded, "obs_dim", None) == obs_dim
                 and getattr(loaded.pearl, "ROW_DIM", None) == PearlCausalEngine.ROW_DIM
                 and getattr(loaded, "schema_version", 1) == ActiveInferenceAgent.SCHEMA_VERSION
+                and proj_ok
             ):
                 label = f"checkpoint={ckpt_path}" if args.load else f"resumed={ckpt_path}"
                 return loaded, label
@@ -198,7 +241,8 @@ def run_hf_single(args: argparse.Namespace) -> None:
         enable_tools=not args.no_tools, dtype=args.dtype, prompts=prompts,
     )
     try:
-        agent, _ = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06)
+        agent, _ = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06, proj_hidden_size=int(backend.proj.shape[1]))
+        backend.sync_projection(agent)
         t0 = time.perf_counter()
         _, _, traces = run_episode_with_streaming(
             agent, backend, args.prompt, chat_mode=True, learn=(not args.eval_only), defer_learning=False,
@@ -245,7 +289,8 @@ def run_hf_chat(args: argparse.Namespace) -> None:
         enable_tools=not args.no_tools, dtype=args.dtype, prompts=prompts,
     )
     try:
-        agent, ckpt_label = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06)
+        agent, ckpt_label = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06, proj_hidden_size=int(backend.proj.shape[1]))
+        backend.sync_projection(agent)
         agent.max_steps = agent.mcts.max_steps = args.max_steps
         show_thoughts, stream_enabled, show_trace_table = True, (not args.no_stream), False
         learned_any, learn_in_chat, turn_idx = False, args.learn, 0

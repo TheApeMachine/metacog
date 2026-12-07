@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import List, Set, Optional, Tuple
+from typing import Dict, List, Set, Optional, Tuple
 import math
 import numpy as np
 from enum import IntEnum
@@ -188,6 +188,59 @@ def fit_nonlinear_scm(data: np.ndarray, predictors: List[int], target_col: int, 
     return NonLinearSCM(predictors, coeffs, stumps)
 
 
+def _weighted_corr(x: np.ndarray, y: np.ndarray, weights: np.ndarray) -> float:
+    w_sum = float(np.sum(weights))
+    if w_sum <= 1e-12:
+        return 0.0
+    w = weights / w_sum
+    mx = float(np.sum(w * x))
+    my = float(np.sum(w * y))
+    dx = x - mx
+    dy = y - my
+    vx = float(np.sum(w * dx * dx))
+    vy = float(np.sum(w * dy * dy))
+    if vx <= 1e-12 or vy <= 1e-12:
+        return 0.0
+    c = float(np.sum(w * dx * dy)) / math.sqrt(vx * vy)
+    return float(np.clip(c, -1.0, 1.0)) if math.isfinite(c) else 0.0
+
+
+def _weighted_std(x: np.ndarray, weights: np.ndarray) -> float:
+    w_sum = float(np.sum(weights))
+    if w_sum <= 1e-12:
+        return 0.0
+    w = weights / w_sum
+    m = float(np.sum(w * x))
+    return math.sqrt(max(0.0, float(np.sum(w * ((x - m) ** 2)))))
+
+
+class MultiActionSCM:
+    """Multi-action structural outcome model supporting per-action T-learner + joint fallback."""
+
+    def __init__(
+        self,
+        action_models: Dict[int, NonLinearSCM],
+        joint_model: Optional[NonLinearSCM],
+        action_offset: int,
+        num_actions: int,
+    ) -> None:
+        self.action_models = action_models
+        self.joint_model = joint_model
+        self.action_offset = action_offset
+        self.num_actions = num_actions
+
+    def predict_action(self, row: np.ndarray, action_idx: int) -> float:
+        mod = self.action_models.get(action_idx)
+        if mod is not None:
+            return mod.predict(row)
+        if self.joint_model is not None:
+            r = row.copy()
+            r[self.action_offset : self.action_offset + self.num_actions] = 0.0
+            r[self.action_offset + action_idx] = 1.0
+            return self.joint_model.predict(r)
+        return 0.0
+
+
 class CausalCategory(IntEnum):
     UNRESOLVED = 0
     ALPHA = 1
@@ -264,12 +317,13 @@ class PearlCausalEngine:
         parents[self.MEDIATOR_COL] = list(self.BACKDOOR_COLS) + [self.TREATMENT_COL]
         parents[self.TARGET_COL] = list(self.BACKDOOR_COLS) + [self.TREATMENT_COL, self.MEDIATOR_COL]
         self.dag = CausalDAG(parents)
+        self._backdoor_ok = self.dag.backdoor_admissible(self.TREATMENT_COL, self.TARGET_COL, self.BACKDOOR_COLS)
 
     def append_row(self, row: np.ndarray) -> None:
         if row.shape == (self.ROW_DIM,) and np.all(np.isfinite(row)):
             self.history.append(row.copy())
 
-    def _propensity_kernel_weights(self, tbl: np.ndarray, current_w: np.ndarray) -> Tuple[np.ndarray, float]:
+    def _local_kernel_weights(self, tbl: np.ndarray, current_w: np.ndarray) -> Tuple[np.ndarray, float]:
         n = len(tbl)
         W_mat = tbl[:, self.BACKDOOR_COLS]
         stds = np.std(W_mat, axis=0)
@@ -277,8 +331,6 @@ class PearlCausalEngine:
         d = int(np.sum(active))
         if d > 0:
             diffs = (W_mat[:, active] - current_w[active]) / stds[active]
-            # Normalize squared distance by active dimensionality d to avoid
-            # 15-D Gaussian kernel collapse (n_eff -> 1).
             mean_sq_dist = np.mean(diffs ** 2, axis=1)
             bw = max(0.75, float(n) ** (-1.0 / (d + 4.0)))
             k_w = np.exp(-mean_sq_dist / (2.0 * bw * bw))
@@ -287,24 +339,13 @@ class PearlCausalEngine:
             bw = 1.0
             k_w = np.ones(n, dtype=np.float64)
 
-        prop = np.clip(tbl[:, self.PROPENSITY_COL], 0.015, 1.0)
-        t_col = tbl[:, self.TREATMENT_COL]
-        p_t1 = float(np.mean(t_col))
-        # PROPENSITY_COL stores P(A_taken | W), which is exact for T == 1 rows.
-        # For T == 0 rows (other actions), keep stabilized weight 1.0 rather than
-        # dividing (1 - p_t1) by the unrelated action's propensity.
-        ipw = np.where(t_col > 0.5, np.clip(max(0.02, p_t1) / prop, 0.25, 4.0), 1.0)
-
         def _normalize(k_vec: np.ndarray) -> Tuple[np.ndarray, float]:
-            w = k_vec * ipw
-            w_sum = float(np.sum(w))
+            w_sum = float(np.sum(k_vec))
             if w_sum <= 1e-12:
                 return np.zeros(n), 0.0
-            return w / w_sum, (w_sum * w_sum) / float(np.sum(w ** 2) + 1e-12)
+            return k_vec / w_sum, (w_sum * w_sum) / float(np.sum(k_vec ** 2) + 1e-12)
 
         weights, n_eff = _normalize(k_w)
-        # If query point is far out-of-distribution, smoothly widen bandwidth
-        # up to a bounded cap so local estimation degrades gracefully instead of collapsing.
         if mean_sq_dist is not None and n_eff < 6.0 and n >= self.MIN_EARLY_ROWS:
             for mult in (1.5, 2.25, 3.5):
                 bw_w = bw * mult
@@ -313,80 +354,207 @@ class PearlCausalEngine:
                     break
         return weights, n_eff
 
+    def _fit_multi_action_scm(self, tbl: np.ndarray, weights: np.ndarray, early_mode: bool) -> Optional[MultiActionSCM]:
+        num_acts = len(ALL_ACTIONS)
+        action_models: Dict[int, NonLinearSCM] = {}
+        act_cols = list(range(self.ACTION_ONEHOT_OFFSET, self.ACTION_ONEHOT_OFFSET + num_acts))
+        ridge_a = 0.50 if early_mode else 1e-2
+        max_stumps_a = 2 if early_mode else 4
+
+        for a_idx in range(num_acts):
+            mask = tbl[:, self.ACTION_ONEHOT_OFFSET + a_idx] > 0.5
+            n_a = int(np.sum(mask))
+            if n_a >= 6 and float(np.std(tbl[mask, self.TARGET_COL])) > 1e-9:
+                w_a = weights[mask]
+                w_a_sum = float(np.sum(w_a))
+                n_eff_a = (w_a_sum * w_a_sum) / float(np.sum(w_a ** 2) + 1e-12) if w_a_sum > 1e-12 else 0.0
+                if n_eff_a >= 3.0:
+                    mod = fit_nonlinear_scm(
+                        tbl[mask], list(self.BACKDOOR_COLS), self.TARGET_COL,
+                        weights=w_a, max_stumps=max_stumps_a, ridge=ridge_a,
+                    )
+                    if mod is not None:
+                        action_models[a_idx] = mod
+
+        joint_model = fit_nonlinear_scm(
+            tbl, list(self.BACKDOOR_COLS) + act_cols, self.TARGET_COL,
+            weights=weights, max_stumps=(3 if early_mode else 6), ridge=(0.50 if early_mode else 1e-2),
+        )
+        if not action_models and joint_model is None:
+            return None
+        return MultiActionSCM(action_models, joint_model, self.ACTION_ONEHOT_OFFSET, num_acts)
+
     MIN_EARLY_ROWS = 8
 
-    def evaluate_ladder(self, current_w: np.ndarray, action: ActionType) -> Tuple[PearlLadderResult, Optional[NonLinearSCM]]:
+    def evaluate_ladders_batch(
+        self, current_w: np.ndarray, actions: List[ActionType],
+    ) -> Dict[ActionType, Tuple[PearlLadderResult, Optional[MultiActionSCM]]]:
         n_rows = len(self.history)
         full_rank_rows = len(self.BACKDOOR_COLS) + 5
         if n_rows < self.MIN_EARLY_ROWS:
-            return PearlLadderResult(False, f"insufficient_rows({n_rows}/{self.MIN_EARLY_ROWS})"), None
-        if not self.dag.backdoor_admissible(self.TREATMENT_COL, self.TARGET_COL, self.BACKDOOR_COLS):
-            return PearlLadderResult(False, "backdoor_inadmissible"), None
+            msg = f"insufficient_rows({n_rows}/{self.MIN_EARLY_ROWS})"
+            return {a: (PearlLadderResult(False, msg), None) for a in actions}
+        if not self._backdoor_ok:
+            return {a: (PearlLadderResult(False, "backdoor_inadmissible"), None) for a in actions}
+
         early_mode = n_rows < full_rank_rows
         ridge = 0.50 if early_mode else 1e-3
-        tbl = np.asarray(self.history, dtype=np.float64).copy()
-        tbl[:, self.TREATMENT_COL] = tbl[:, self.ACTION_ONEHOT_OFFSET + int(action)]
-        t_col, y_col = tbl[:, self.TREATMENT_COL], tbl[:, self.TARGET_COL]
-        t_scale, y_scale = float(np.std(t_col)), float(np.std(y_col))
-        if t_scale <= 1e-9 or y_scale <= 1e-9:
-            return PearlLadderResult(False, "zero_treatment_or_target_var"), None
+        tbl = np.asarray(self.history, dtype=np.float64)
+        y_col = tbl[:, self.TARGET_COL]
+        y_scale = float(np.std(y_col))
+        if y_scale <= 1e-9:
+            return {a: (PearlLadderResult(False, "zero_treatment_or_target_var"), None) for a in actions}
+
         W_mat = tbl[:, self.BACKDOOR_COLS]
-        if not early_mode:
-            var_ctrls = W_mat[:, np.std(W_mat, axis=0) > 1e-9]
-            if standardized_rank(np.hstack([var_ctrls, ((t_col - float(np.mean(t_col))) / t_scale)[:, None]])) <= standardized_rank(var_ctrls):
-                return PearlLadderResult(False, "collinear_with_controls"), None
-        weights, n_eff = self._propensity_kernel_weights(tbl, current_w)
+        var_ctrls = W_mat[:, np.std(W_mat, axis=0) > 1e-9] if not early_mode else None
+        base_rank = standardized_rank(var_ctrls) if var_ctrls is not None else 0
+
+        weights, n_eff = self._local_kernel_weights(tbl, current_w)
         min_neff = min(6.0, 0.55 * n_rows) if early_mode else 6.0
         if n_eff < min_neff:
-            return PearlLadderResult(False, "low_effective_sample_size"), None
-        if float(np.sum(weights * (t_col - float(np.sum(weights * t_col))) ** 2)) <= 1e-4:
-            return PearlLadderResult(False, "no_local_positivity"), None
+            return {a: (PearlLadderResult(False, "low_effective_sample_size"), None) for a in actions}
+        y_w_scale = _weighted_std(y_col, weights)
+        if y_w_scale <= 1e-9:
+            return {a: (PearlLadderResult(False, "no_local_positivity"), None) for a in actions}
 
-        corr = float(np.corrcoef(t_col, y_col)[0, 1])
-        corr = corr if math.isfinite(corr) else 0.0
-        abs_r = abs(corr)
-        condition = float("inf") if abs_r >= 1.0 else (1.0 + abs_r) / (1.0 - abs_r)
-        inverted = math.isinf(condition) or condition >= self.condition_switch
         y_fit = ols_fit_svd(y_col, W_mat, weights=weights, ridge=ridge)
-        t_fit = ols_fit_svd(t_col, W_mat, weights=weights, ridge=ridge)
-        if y_fit is None or t_fit is None:
-            return PearlLadderResult(False, "residualization_failed", association=corr, condition=condition, inverted=inverted), None
-        res_y, res_t = y_col - (y_fit[0] + W_mat @ y_fit[1:]), t_col - (t_fit[0] + W_mat @ t_fit[1:])
-        denom = float(np.sum(weights * res_t * res_t))
-        if denom <= 1e-9:
-            return PearlLadderResult(False, "zero_residual_treatment_var", association=corr, condition=condition, inverted=inverted), None
-        intervention = float(np.sum(weights * res_y * res_t) / denom)
-        intervention_score = intervention * t_scale / y_scale
-        scm = fit_nonlinear_scm(
-            tbl, list(self.BACKDOOR_COLS) + [self.TREATMENT_COL], self.TARGET_COL,
-            weights=weights, max_stumps=(3 if early_mode else 8), ridge=ridge,
-        )
-        if scm is None:
-            return PearlLadderResult(False, "nonlinear_scm_failed", corr, intervention, intervention_score, condition=condition, inverted=inverted), None
+        res_y = (y_col - (y_fit[0] + W_mat @ y_fit[1:])) if y_fit is not None else None
+        scm = self._fit_multi_action_scm(tbl, weights, early_mode)
+
+        taken_actions = np.argmax(tbl[:, self.ACTION_ONEHOT_OFFSET : self.ACTION_ONEHOT_OFFSET + len(ALL_ACTIONS)], axis=1)
         cur_row = np.zeros(self.ROW_DIM, dtype=np.float64)
         cur_row[self.BACKDOOR_COLS] = current_w
-        do_exp = float(np.clip(scm.predict(cur_row, override_col=self.TREATMENT_COL, override_val=1.0), -2.0, 2.0))
-        do_zero = float(np.clip(scm.predict(cur_row, override_col=self.TREATMENT_COL, override_val=0.0), -2.0, 2.0))
-        uplift = do_exp - do_zero
-        cat, strength, a_sc, b_sc, s_sc, n_sc = evaluate_causal_story(corr, intervention, intervention_score, uplift / y_scale, condition, inverted)
-        return PearlLadderResult(True, "ok_ridge" if early_mode else "ok", corr, intervention, intervention_score, do_exp, uplift, uplift / y_scale, condition, inverted, cat, strength, a_sc, b_sc, s_sc, n_sc), scm
+        cur_preds = {a_i: scm.predict_action(cur_row, a_i) for a_i in range(len(ALL_ACTIONS))} if scm is not None else {}
 
-    def abductive_counterfactual_with_scm(self, observed_row: np.ndarray, alt_action: ActionType, scm: NonLinearSCM) -> Tuple[float, float, bool]:
-        obs_t = float(observed_row[self.ACTION_ONEHOT_OFFSET + int(alt_action)])
-        noise_u = float(observed_row[self.TARGET_COL] - scm.predict(observed_row, override_col=self.TREATMENT_COL, override_val=obs_t))
-        cf_reward = float(np.clip(scm.predict(observed_row, override_col=self.TREATMENT_COL, override_val=1.0) + noise_u, -2.0, 2.0))
+        out: Dict[ActionType, Tuple[PearlLadderResult, Optional[MultiActionSCM]]] = {}
+        for action in actions:
+            a_idx = int(action)
+            t_col = tbl[:, self.ACTION_ONEHOT_OFFSET + a_idx]
+            t_scale = float(np.std(t_col))
+            if t_scale <= 1e-9:
+                out[action] = (PearlLadderResult(False, "zero_treatment_or_target_var"), None)
+                continue
+            if var_ctrls is not None:
+                if standardized_rank(np.hstack([var_ctrls, ((t_col - float(np.mean(t_col))) / t_scale)[:, None]])) <= base_rank:
+                    out[action] = (PearlLadderResult(False, "collinear_with_controls"), None)
+                    continue
+            t_w_scale = _weighted_std(t_col, weights)
+            if t_w_scale <= 1e-2:
+                out[action] = (PearlLadderResult(False, "no_local_positivity"), None)
+                continue
+
+            corr = _weighted_corr(t_col, y_col, weights)
+            t_fit = ols_fit_svd(t_col, W_mat, weights=weights, ridge=ridge)
+            if res_y is None or t_fit is None:
+                out[action] = (PearlLadderResult(False, "residualization_failed", association=corr), None)
+                continue
+            res_t = t_col - (t_fit[0] + W_mat @ t_fit[1:])
+            denom = float(np.sum(weights * res_t * res_t))
+            if denom <= 1e-9:
+                out[action] = (PearlLadderResult(False, "zero_residual_treatment_var", association=corr), None)
+                continue
+
+            t_var_w = max(1e-9, t_w_scale * t_w_scale)
+            r2_tw = float(np.clip(1.0 - denom / t_var_w, 0.0, 1.0))
+            condition = float("inf") if r2_tw >= 1.0 - 1e-6 else 1.0 / (1.0 - r2_tw)
+            inverted = math.isinf(condition) or condition >= self.condition_switch
+
+            intervention = float(np.sum(weights * res_y * res_t) / denom)
+            intervention_score = intervention * t_w_scale / y_w_scale
+
+            if scm is None:
+                out[action] = (
+                    PearlLadderResult(False, "nonlinear_scm_failed", corr, intervention, intervention_score, condition=condition, inverted=inverted),
+                    None,
+                )
+                continue
+
+            mu_cur = cur_preds[a_idx]
+            mask_a = t_col > 0.5
+            if np.any(mask_a):
+                prop_a = np.clip(tbl[mask_a, self.PROPENSITY_COL], 0.05, 1.0)
+                ipw_a = weights[mask_a] / prop_a
+                ipw_sum = float(np.sum(ipw_a))
+                if ipw_sum > 1e-12:
+                    preds_a = np.array([scm.predict_action(tbl[i], a_idx) for i in np.flatnonzero(mask_a)], dtype=np.float64)
+                    dr_resid = float(np.sum(ipw_a * (y_col[mask_a] - preds_a)) / ipw_sum)
+                    dr_corr = 0.5 * math.tanh(dr_resid)
+                else:
+                    dr_corr = 0.0
+            else:
+                dr_corr = 0.0
+            do_exp = float(np.clip(mu_cur + dr_corr, -2.0, 2.0))
+
+            alt_counts: Dict[int, float] = {}
+            for i in range(len(tbl)):
+                if t_col[i] <= 0.5:
+                    taken_i = int(taken_actions[i])
+                    alt_counts[taken_i] = alt_counts.get(taken_i, 0.0) + float(weights[i])
+            tot_alt_w = sum(alt_counts.values())
+            if tot_alt_w > 1e-12:
+                do_base = sum((w_alt / tot_alt_w) * cur_preds[alt_i] for alt_i, w_alt in alt_counts.items())
+                do_base = float(np.clip(do_base, -2.0, 2.0))
+            else:
+                do_base = 0.0
+
+            uplift = do_exp - do_base
+            cat, strength, a_sc, b_sc, s_sc, n_sc = evaluate_causal_story(corr, intervention, intervention_score, uplift / y_w_scale, condition, inverted)
+            out[action] = (
+                PearlLadderResult(
+                    True, "ok_ridge" if early_mode else "ok", corr, intervention, intervention_score,
+                    do_exp, uplift, uplift / y_w_scale, condition, inverted, cat, strength, a_sc, b_sc, s_sc, n_sc,
+                ),
+                scm,
+            )
+        return out
+
+    def evaluate_ladder(self, current_w: np.ndarray, action: ActionType) -> Tuple[PearlLadderResult, Optional[MultiActionSCM]]:
+        return self.evaluate_ladders_batch(current_w, [action])[action]
+
+    def abductive_counterfactual_with_scm(self, observed_row: np.ndarray, alt_action: ActionType, scm: MultiActionSCM) -> Tuple[float, float, bool]:
+        taken_act = int(np.argmax(observed_row[self.ACTION_ONEHOT_OFFSET : self.ACTION_ONEHOT_OFFSET + len(ALL_ACTIONS)]))
+        y_fact = scm.predict_action(observed_row, taken_act)
+        noise_u = float(observed_row[self.TARGET_COL] - y_fact)
+        cf_reward = float(np.clip(scm.predict_action(observed_row, int(alt_action)) + noise_u, -2.0, 2.0))
         return cf_reward, 1.0 / (1.0 + abs(noise_u)), True
 
+    def abductive_counterfactual_batch(self, observed_row: np.ndarray, alt_actions: List[ActionType]) -> Dict[ActionType, Tuple[float, float]]:
+        n_rows = len(self.history)
+        if n_rows < self.MIN_EARLY_ROWS or not self._backdoor_ok:
+            return {}
+        early_mode = n_rows < (len(self.BACKDOOR_COLS) + 5)
+        tbl = np.asarray(self.history, dtype=np.float64)
+        weights, n_eff = self._local_kernel_weights(tbl, observed_row[self.BACKDOOR_COLS])
+        min_neff = min(6.0, 0.55 * n_rows) if early_mode else 6.0
+        if n_eff < min_neff:
+            return {}
+        scm = self._fit_multi_action_scm(tbl, weights, early_mode)
+        if scm is None:
+            return {}
+        res: Dict[ActionType, Tuple[float, float]] = {}
+        taken_counts = np.sum(tbl[:, self.ACTION_ONEHOT_OFFSET : self.ACTION_ONEHOT_OFFSET + len(ALL_ACTIONS)] > 0.5, axis=0)
+        taken_act = int(np.argmax(observed_row[self.ACTION_ONEHOT_OFFSET : self.ACTION_ONEHOT_OFFSET + len(ALL_ACTIONS)]))
+        if int(taken_counts[taken_act]) == 0:
+            return {}
+        for alt in alt_actions:
+            if int(taken_counts[int(alt)]) == 0:
+                continue
+            cf_val, cf_prec, ready = self.abductive_counterfactual_with_scm(observed_row, alt, scm)
+            if ready:
+                res[alt] = (cf_val, cf_prec)
+        return res
+
     def abductive_counterfactual(self, observed_row: np.ndarray, alt_action: ActionType) -> Tuple[float, float, bool]:
-        ladder, scm = self.evaluate_ladder(observed_row[self.BACKDOOR_COLS], alt_action)
-        if not ladder.scm_ready or scm is None:
+        batch = self.abductive_counterfactual_batch(observed_row, [alt_action])
+        if alt_action not in batch:
             return 0.0, 0.0, False
-        return self.abductive_counterfactual_with_scm(observed_row, alt_action, scm)
+        val, prec = batch[alt_action]
+        return val, prec, True
 
 
 class CounterfactualEstimator:
     def __init__(self, num_actions: int, w_dim: int, decay: float = 0.985, prior_reg: float = 0.5) -> None:
-        self.num_actions, self.size, self.decay = num_actions, w_dim + 1, decay
+        self.num_actions, self.size, self.decay, self.prior_reg = num_actions, w_dim + 1, decay, prior_reg
         self.xtx = [np.eye(self.size, dtype=np.float64) * prior_reg for _ in range(num_actions)]
         self.xty = [np.zeros(self.size, dtype=np.float64) for _ in range(num_actions)]
         self.mass = [0.0 for _ in range(num_actions)]
@@ -395,7 +563,8 @@ class CounterfactualEstimator:
         if weight <= 0.0 or not math.isfinite(cf_val) or not np.all(np.isfinite(backdoor_w)):
             return
         a, x = int(action), np.concatenate([[1.0], backdoor_w])
-        self.xtx[a] = self.decay * self.xtx[a] + weight * np.outer(x, x)
+        reg = getattr(self, "prior_reg", 0.5)
+        self.xtx[a] = self.decay * self.xtx[a] + (1.0 - self.decay) * reg * np.eye(self.size, dtype=np.float64) + weight * np.outer(x, x)
         self.xty[a] = self.decay * self.xty[a] + (weight * cf_val) * x
         self.mass[a] = self.decay * self.mass[a] + weight
 

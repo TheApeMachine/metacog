@@ -1,0 +1,34 @@
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.8cm and 0.85cm,
+    box/.style={draw=black!75, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=blue!5, inner sep=4pt},
+    ctrl/.style={draw=teal!75!black, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=teal!6, inner sep=4pt},
+    caus/.style={draw=orange!80!black, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=orange!7, inner sep=4pt},
+    tool/.style={draw=purple!70!black, rounded corners=3pt, minimum height=0.8cm, align=center, font=\scriptsize, fill=purple!6, inner sep=4pt},
+    arr/.style={->, >=stealth, thick, black!75}
+]
+\node[box, minimum width=2.8cm] (llm) {\textbf{LLM Substrate} \\ Logit Metrics + Final-Norm Hook};
+\node[box, right=of llm, minimum width=2.7cm] (obs) {\textbf{State Encoder} \\ $\mathrm{Obs}_{36} = [\tau_{16}, j_{12}, s_8]$};
+\node[ctrl, right=of obs, minimum width=2.9cm] (pc) {\textbf{Resonance Manifold} \\ $\mathcal{F}(z_{1:L})$, $\varepsilon_0$, $\mathrm{IG}_s$, Pace $\alpha_t$};
+\node[caus, right=of pc, minimum width=3.1cm] (pearl) {\textbf{Pearl Causal Engine} \\ Bayes-Ball + AIPW $\mathrm{do}(a)$ + SCM};
+
+\node[ctrl, below=0.95cm of pc, minimum width=3.2cm] (mcts) {\textbf{Causal MCTS (PUCT)} \\ Symbolic Mask + ActionRLS + $\mathrm{IG}_\theta$};
+\node[box, left=of mcts, minimum width=2.9cm] (prior) {\textbf{Neural Action Prior} \\ $\pi_0(a \mid \text{ctx})$, $\tau=2.75$, $\epsilon=0.15$};
+\node[tool, right=of mcts, minimum width=3.4cm] (act) {\textbf{Cognitive Actions} \\ \textsc{Exploit}, \textsc{Explore}, \textsc{Challenge} \\ \textsc{Inspect} (JEV), \textsc{Browse}, \textsc{Workspace}, \textsc{Memory}};
+
+\draw[arr] (llm) -- (obs);
+\draw[arr] (obs) -- (pc);
+\draw[arr] (pc) -- (pearl);
+\draw[arr] (pc) -- node[right, font=\tiny] {$z_L, \mathcal{F}, \mathrm{IG}_s$} (mcts);
+\draw[arr] (pearl) |- node[pos=0.25, right, font=\tiny] {$\mathrm{do}(a), \mathrm{CF}_{a}$} (mcts);
+\draw[arr] (llm) |- (prior);
+\draw[arr] (prior) -- (mcts);
+\draw[arr] (mcts) -- node[above, font=\tiny] {$a_t$} (act);
+\draw[arr] (act.south) -- ++(0,-0.45) -| node[pos=0.25, below, font=\tiny] {Observation / Terminal TD + Potter $\sqrt{\Sigma}$ RLS Update} (llm.south);
+\end{tikzpicture}
+}
+\caption{End-to-end closed-loop control architecture of Metacog. Final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, which anchors counterfactual Pearl causal estimation and tempered AlphaZero-style PUCT rollouts over cognitive and grounded external tools.}
+\label{fig:architecture}
+\end{figure*}

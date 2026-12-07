@@ -26,7 +26,7 @@ class ActionSpec:
 
 ACTION_SPECS: Dict[ActionType, ActionSpec] = {
     ActionType.EXPLOIT:   ActionSpec(ActionType.EXPLOIT,   "EXPLOIT",   0.35, False),
-    ActionType.EXPLORE:   ActionSpec(ActionType.EXPLORE,   "EXPLORE",   1.00, True),
+    ActionType.EXPLORE:   ActionSpec(ActionType.EXPLORE,   "EXPLORE",   0.95, True),
     ActionType.CHALLENGE: ActionSpec(ActionType.CHALLENGE, "CHALLENGE", 0.75, True),
     ActionType.INSPECT:   ActionSpec(ActionType.INSPECT,   "INSPECT",   0.10, True),
     ActionType.STOP:      ActionSpec(ActionType.STOP,      "STOP",      0.00, False),

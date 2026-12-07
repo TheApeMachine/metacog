@@ -1,0 +1,52 @@
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.3cm,
+    bar width=7pt,
+    ymin=0, ymax=108,
+    ylabel={Accuracy (\%)},
+    xtick={1,2,3,4,5,6,7,8,9},
+    xticklabels={Greedy,Fixed-$T$,Critique,Inspect-1st,No-Causal,No-CF,MCTS-None,MCTS-Scale,Pearl-IG},
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    legend style={at={(0.03,0.97)}, anchor=north west, font=\scriptsize, draw=none, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.08,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=blue!55!black, draw=blue!70!black] table[x=idx, y=ov, y error=ov_sd]{data/ablation_bars.dat};
+\addplot+[fill=orange!75!black, draw=orange!85!black] table[x=idx, y=trap, y error=trap_sd]{data/ablation_bars.dat};
+\legend{Overall, Deceptive Traps}
+\end{axis}
+\end{tikzpicture}
+\caption{Held-out overall and trap accuracy across policies.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.3cm,
+    bar width=11pt,
+    ymin=-0.75, ymax=0.95,
+    ylabel={Net Utility},
+    xtick={1,2,3,4,5,6,7,8,9},
+    xticklabels={Greedy,Fixed-$T$,Critique,Inspect-1st,No-Causal,No-CF,MCTS-None,MCTS-Scale,Pearl-IG},
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    extra y ticks={0}, extra y tick style={grid=major, grid style={solid, black!60}},
+    enlarge x limits=0.08,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=teal!65!black, draw=teal!80!black] table[x=idx, y=util, y error=util_sd]{data/ablation_bars.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Decision-theoretic Net Utility accounting for step and inspection costs.}
+\end{subfigure}
+\caption{Held-out shifted-dynamics ablation ($S=5$ seeds, mean $\pm$ SD). Disabling causal $\mathrm{do}$-bonuses or counterfactual seeding degrades performance relative to full Pearl MCTS (IG).}
+\label{fig:ablation}
+\end{figure*}

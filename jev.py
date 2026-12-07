@@ -1,15 +1,10 @@
-from typing import List, Tuple, Set, Dict, Any, Optional
+from typing import List, Tuple, Dict, Any, Optional
 import json
 import re
 import urllib.request
 import numpy as np
 
 from prompts import PromptStore, get_default_prompts
-
-
-EVAL_DIMENSIONS: List[Tuple[str, str, str]] = get_default_prompts().jev_dimensions()
-CORE_EVAL_KEYS: Set[str] = get_default_prompts().jev_core_keys(deep=True)
-CONCISE_CORE_KEYS: Set[str] = get_default_prompts().jev_core_keys(deep=False)
 
 
 def _escape_control_chars_in_json_strings(text: str) -> str:
@@ -247,11 +242,14 @@ class LocalJevEvaluator:
     ) -> Tuple[Optional[float], str, str]:
         state_str = f"PREVIOUS USER PROMPT:\n{prev_prompt[:500]}\n\nASSISTANT REPLY:\n{prev_answer[:1200]}\n\nUSER FOLLOW-UP:\n{user_followup[:500]}"
         followup_cfg = self.prompts.get("jev.followup_reaction", {})
+        criteria = dict(followup_cfg.get("criteria", {}))
+        if not criteria:
+            raise ValueError("Missing or empty 'jev.followup_reaction.criteria' in prompts.yml")
         ans = self.decide(state_str, {
             "reaction": {
                 "type": "choice",
                 "instructions": str(followup_cfg.get("instructions", "Classify the user's reaction to the assistant's previous reply.")),
-                "criteria": dict(followup_cfg.get("criteria", {})),
+                "criteria": criteria,
             }
         })
         r_ans = ans.get("reaction", {})

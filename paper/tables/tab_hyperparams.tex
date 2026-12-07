@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering
+\caption{Hyperparameters used across the Metacog architecture and benchmarks.}
+\label{tab:hyperparams}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Manifold architecture $\mathcal{M}$ & $[36, 18, 6]$ (LLM), $[23, 12, 6]$ (Sim) \\
+Pace controller $(\alpha_{\text{init}}, \alpha_{\min}, \alpha_{\max})$ & $(0.04, 0.008, 0.14)$, $W=48$, $b=0.20$ \\
+Precision bounds $[\Pi_{\min}, \Pi_{\max}]$ & $[0.10, 5.0]$, $\beta=\mathrm{clip}(\alpha_t, 0.01, 0.50)$ \\
+State / Action RLS forgetting $(\lambda_V, \lambda_Q)$ & $(0.995, 0.992)$, $\phi \in \mathbb{R}^{12}$ \\
+MCTS rollouts \& PUCT constants & $N=45$, $c_{\text{uct}}=1.25$, $T_{\max}=6$ \\
+Causal \& epistemic weights $(\alpha_c, w_{\text{ep}})$ & $(0.45, 0.35)$, $\gamma=0.90$ \\
+Pearl engine window \& VIF guard & $H_{\max}=350$, $\text{VIF}_{\text{shock}}=25.0$ \\
+CF estimator $(\gamma_{\text{cf}}, \lambda_0)$ & $(0.985, 0.5)$ \\
+Tempered action prior $(\tau, \epsilon)$ & $(2.75, 0.15)$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

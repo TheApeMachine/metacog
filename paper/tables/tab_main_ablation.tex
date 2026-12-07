@@ -1,0 +1,24 @@
+\begin{table*}[t]
+\centering
+\caption{Held-out distribution-shift evaluation ($S=5$ seeds, $N=100$ eval episodes/seed; $\mathrm{trap\_prob}: 0.60 \to 0.70$, verifier FNR $=25\%$, $c_{\text{insp}}=0.16$, mean $\pm$ SD).}
+\label{tab:main_ablation}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Policy / Variant & Overall (\%) & Traps (\%) & Easy (\%) & Avg Steps & Inspects & Net Utility \\
+\midrule
+Greedy (Step-0 Stop) & 35.4 \ensuremath{\pm} 4.5 & 6.9 \ensuremath{\pm} 3.1 & \textbf{100.0 \ensuremath{\pm} 0.0} & 2.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & -0.392 \ensuremath{\pm} 0.090 \\
+Fixed-$T$ Critique & 83.0 \ensuremath{\pm} 2.1 & 82.9 \ensuremath{\pm} 3.8 & 82.5 \ensuremath{\pm} 7.3 & 3.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.510 \ensuremath{\pm} 0.042 \\
+Critique + Regen & 77.2 \ensuremath{\pm} 4.2 & 67.0 \ensuremath{\pm} 5.5 & \textbf{100.0 \ensuremath{\pm} 0.0} & 4.00 \ensuremath{\pm} 0.00 & 0.00 \ensuremath{\pm} 0.00 & +0.344 \ensuremath{\pm} 0.084 \\
+Inspect-First Baseline & 78.0 \ensuremath{\pm} 5.4 & 68.5 \ensuremath{\pm} 7.9 & \textbf{100.0 \ensuremath{\pm} 0.0} & 3.21 \ensuremath{\pm} 0.12 & 1.60 \ensuremath{\pm} 0.06 & +0.223 \ensuremath{\pm} 0.097 \\
+\midrule
+Pearl MCTS (No Causal $\mathrm{do}$) & 86.8 \ensuremath{\pm} 10.9 & 82.0 \ensuremath{\pm} 14.8 & 99.3 \ensuremath{\pm} 1.6 & 3.60 \ensuremath{\pm} 1.49 & 0.23 \ensuremath{\pm} 0.52 & +0.530 \ensuremath{\pm} 0.168 \\
+Pearl MCTS (No CF Seeding) & 88.4 \ensuremath{\pm} 4.3 & 82.6 \ensuremath{\pm} 7.6 & 99.5 \ensuremath{\pm} 1.1 & 2.26 \ensuremath{\pm} 0.25 & 0.01 \ensuremath{\pm} 0.02 & +0.654 \ensuremath{\pm} 0.082 \\
+\midrule
+Pearl MCTS ($\mathrm{epistemic}=\text{none}$) & \textbf{94.6 \ensuremath{\pm} 3.6} & \textbf{93.0 \ensuremath{\pm} 4.5} & 98.8 \ensuremath{\pm} 2.8 & 3.69 \ensuremath{\pm} 1.12 & 0.02 \ensuremath{\pm} 0.03 & \textbf{+0.706 \ensuremath{\pm} 0.065} \\
+Pearl MCTS ($\mathrm{epistemic}=\sigma_{\text{RLS}}$) & 87.0 \ensuremath{\pm} 10.3 & 82.0 \ensuremath{\pm} 15.8 & 98.5 \ensuremath{\pm} 2.1 & 3.67 \ensuremath{\pm} 2.14 & 0.02 \ensuremath{\pm} 0.03 & +0.554 \ensuremath{\pm} 0.128 \\
+\textbf{Pearl MCTS ($\mathrm{epistemic}=\mathrm{IG}$)} & 92.0 \ensuremath{\pm} 4.4 & 88.9 \ensuremath{\pm} 6.7 & 98.3 \ensuremath{\pm} 1.6 & 2.71 \ensuremath{\pm} 0.72 & 0.04 \ensuremath{\pm} 0.06 & +0.700 \ensuremath{\pm} 0.065 \\
+\bottomrule
+\end{tabular}
+\end{table*}

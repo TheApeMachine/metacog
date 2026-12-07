@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=5$ seeds.}
+\label{tab:causal_integrity}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lc@{}}
+\toprule
+Verification Check & Measured Value (Mean $\pm$ SD) \\
+\midrule
+Binary-Collapsed SCM CF MAE (EXPLORE) & 0.491 $\pm$ 0.028 \\
+Multi-Action SCM CF MAE (EXPLORE) & \textbf{0.053 $\pm$ 0.007} \\
+Binary-Collapsed SCM CF MAE (EXPLOIT) & 0.887 $\pm$ 0.035 \\
+Multi-Action SCM CF MAE (EXPLOIT) & \textbf{0.055 $\pm$ 0.007} \\
+Balanced ALPHA False-SHOCK Rate & \textbf{0.0\%} ($\text{VIF}=1.16$) \\
+Confounded Positivity-Violation VIF & 4.00 $\pm$ 0.99 \\
+Potter $\sqrt{\Sigma}$ RLS Cond. (1k sparse updates) & 29971.1 $\pm$ 0.0 \\
+CF Estimator $X^\top X$ Cond. (1k sparse updates) & 139.2 $\pm$ 0.0 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

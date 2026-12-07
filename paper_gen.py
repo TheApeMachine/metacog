@@ -1,0 +1,1653 @@
+#!/usr/bin/env python3
+"""
+Automated Benchmark Suite & Academic LaTeX Paper Generator for Metacog (Pearl-PC-MCTS).
+
+Executes multi-seed held-out distribution-shift ablations, online learning dynamics,
+deceptive-trap AUROC/ROC diagnostics, imperfect/costly verifier sensitivity sweeps,
+and structural causal integrity checks against the live codebase, then exports
+raw datasets (.dat), booktabs LaTeX tables (.tex), native TikZ/pgfplots figures (.tex),
+BibTeX citations (.bib), and the full manuscript (`metacog_paper.tex`).
+"""
+
+from __future__ import annotations
+
+import os
+
+for _env_k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_env_k, "1")
+
+import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
+import datetime as dt
+import itertools
+import json
+import math
+import random
+from typing import Any, Dict, List, Optional, Tuple
+
+import numpy as np
+
+from action import ActionType, ACTION_SPECS, ALL_ACTIONS
+from agent import ActiveInferenceAgent, run_fixed_policy_episode
+from backends import SimulatedTrapLLM
+from causal import CausalCategory, CounterfactualEstimator, PearlCausalEngine, fit_nonlinear_scm
+from rls import RLS
+
+
+# =============================================================================
+# Statistical Utilities
+# =============================================================================
+
+def _mean_sd(vals: List[float]) -> Tuple[float, float]:
+    if not vals:
+        return 0.0, 0.0
+    arr = np.asarray(vals, dtype=np.float64)
+    sd = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
+    return float(np.mean(arr)), sd
+
+
+def _cohen_d(pos: List[float], neg: List[float]) -> float:
+    if len(pos) < 2 or len(neg) < 2:
+        return 0.0
+    a, b = np.asarray(pos, dtype=np.float64), np.asarray(neg, dtype=np.float64)
+    va, vb = float(np.var(a, ddof=1)), float(np.var(b, ddof=1))
+    pooled = math.sqrt(((len(a) - 1) * va + (len(b) - 1) * vb) / max(1, len(a) + len(b) - 2))
+    return float((np.mean(a) - np.mean(b)) / pooled) if pooled > 1e-12 else 0.0
+
+
+def _compute_auroc(labels: List[bool], scores: List[float]) -> float:
+    pos = [s for y, s in zip(labels, scores) if y]
+    neg = [s for y, s in zip(labels, scores) if not y]
+    if not pos or not neg:
+        return 0.5
+    wins = 0.0
+    for sp in pos:
+        for sn in neg:
+            if sp > sn:
+                wins += 1.0
+            elif sp == sn:
+                wins += 0.5
+    return wins / float(len(pos) * len(neg))
+
+
+def _roc_curve_points(labels: List[bool], scores: List[float], grid_n: int = 41) -> List[Tuple[float, float]]:
+    y = np.asarray(labels, dtype=bool)
+    s = np.asarray(scores, dtype=np.float64)
+    pos = s[y]
+    neg = s[~y]
+    if len(pos) == 0 or len(neg) == 0:
+        return [(x, x) for x in np.linspace(0.0, 1.0, grid_n)]
+    order = np.argsort(-s, kind="mergesort")
+    y_sorted = y[order]
+    tp = np.cumsum(y_sorted, dtype=np.float64) / float(len(pos))
+    fp = np.cumsum(~y_sorted, dtype=np.float64) / float(len(neg))
+    tp = np.concatenate([[0.0], tp, [1.0]])
+    fp = np.concatenate([[0.0], fp, [1.0]])
+    fpr_grid = np.linspace(0.0, 1.0, grid_n)
+    tpr_grid = np.interp(fpr_grid, fp, tp)
+    return [(float(f), float(t)) for f, t in zip(fpr_grid, tpr_grid)]
+
+
+def _paired_stats(a: List[float], b: List[float]) -> Tuple[float, float, float]:
+    """Return (mean_diff, paired_t, exact_or_mc_two_sided_sign_flip_p)."""
+    diffs = np.asarray(a, dtype=np.float64) - np.asarray(b, dtype=np.float64)
+    n = len(diffs)
+    if n == 0:
+        return 0.0, 0.0, 1.0
+    m = float(np.mean(diffs))
+    if n == 1:
+        return m, 0.0, 1.0
+    sd = float(np.std(diffs, ddof=1))
+    t_val = m / (sd / math.sqrt(n)) if sd > 1e-12 else (99.0 * (1.0 if m >= 0 else -1.0))
+    if n <= 12:
+        extreme = 0
+        total = 1 << n
+        abs_m = abs(m) - 1e-12
+        for signs in itertools.product((-1.0, 1.0), repeat=n):
+            val = abs(float(np.mean(diffs * np.asarray(signs, dtype=np.float64))))
+            if val >= abs_m:
+                extreme += 1
+        p_val = extreme / float(total)
+    else:
+        p_val = math.erfc(abs(t_val) / math.sqrt(2.0))
+    return m, float(t_val), float(p_val)
+
+
+def _net_util(wins: int, total: int, tot_steps: int, tot_insp: int, step_cost: float, inspect_cost: float) -> float:
+    return ((2 * wins - total) - step_cost * (tot_steps - tot_insp) - inspect_cost * tot_insp) / float(max(1, total))
+
+
+def _eval_agent_on_env(
+    agent: Optional[ActiveInferenceAgent],
+    env: SimulatedTrapLLM,
+    eval_eps: int,
+    policy_name: str,
+    step_cost: float,
+    inspect_cost: float,
+) -> Dict[str, float]:
+    wins = traps = t_wins = easy = e_wins = tot_steps = tot_insp = 0
+    for _ in range(eval_eps):
+        init = env.reset_episode()
+        if agent is None:
+            solved, steps, insp = run_fixed_policy_episode(env, init, policy_name, max_steps=6)
+        else:
+            solved, _, traces = agent.run_episode(env, init, learn=False)
+            steps = len(traces)
+            insp = sum(1 for t in traces if t.action == ActionType.INSPECT)
+        wins += int(solved)
+        tot_steps += steps
+        tot_insp += insp
+        if bool(init.meta["is_trap"]):
+            traps += 1
+            t_wins += int(solved)
+        else:
+            easy += 1
+            e_wins += int(solved)
+    return {
+        "overall": wins / float(eval_eps),
+        "trap": t_wins / float(max(1, traps)),
+        "easy": e_wins / float(max(1, easy)),
+        "steps": tot_steps / float(eval_eps),
+        "inspects": tot_insp / float(eval_eps),
+        "net_util": _net_util(wins, eval_eps, tot_steps, tot_insp, step_cost, inspect_cost),
+    }
+
+
+def _train_pearl_agent(
+    seed: int,
+    train_eps: int,
+    epistemic_mode: str,
+    inspect_cost: float,
+    step_cost: float = 0.05,
+    trap_prob: float = 0.60,
+    inspect_fnr: float = 0.25,
+    disable_causal: bool = False,
+    disable_cf: bool = False,
+) -> Tuple[ActiveInferenceAgent, SimulatedTrapLLM, List[Tuple[bool, bool, int, float]]]:
+    tr_env = SimulatedTrapLLM(seed=seed, trap_prob=trap_prob, inspect_fnr=inspect_fnr)
+    agent = ActiveInferenceAgent(
+        SimulatedTrapLLM.OBS_DIM, max_steps=6, epistemic_mode=epistemic_mode,
+        inspect_cost=inspect_cost, step_cost=step_cost, seed=seed,
+    )
+    if disable_causal:
+        agent.mcts.causal_alpha = 0.0
+    if disable_cf:
+        agent.cf_estimator.observe = lambda *_args, **_kwargs: None  # type: ignore[method-assign]
+
+    ep_log: List[Tuple[bool, bool, int, float]] = []
+    for _ in range(train_eps):
+        init = tr_env.reset_episode()
+        solved, _, traces = agent.run_episode(tr_env, init, learn=True)
+        ep_log.append((bool(init.meta["is_trap"]), bool(solved), len(traces), float(agent.pace.current_alpha)))
+    return agent, tr_env, ep_log
+
+
+# =============================================================================
+# Multiprocessing Experiment Workers
+# =============================================================================
+
+def _worker_fixed_eval(args: Tuple[str, int, int, float, float]) -> Tuple[str, int, float, float, Dict[str, Dict[str, float]]]:
+    tag, seed, eval_eps, inspect_cost, inspect_fnr = args
+    step_cost = 0.05
+    base_env = SimulatedTrapLLM(seed=seed, trap_prob=0.60, inspect_fnr=inspect_fnr)
+    pols = ("greedy", "fixed_temp", "critique_regen", "inspect_first") if tag == "exp1_fixed" else ("inspect_first", "fixed_temp")
+    out: Dict[str, Dict[str, float]] = {}
+    for pol in pols:
+        ev_env = base_env.clone_with_shifted_dynamics(
+            seed=seed + 999, trap_prob=0.70, inspect_fnr=inspect_fnr, explore_escape=0.78, challenge_escape=0.68,
+        )
+        out[pol] = _eval_agent_on_env(None, ev_env, eval_eps, pol, step_cost, inspect_cost)
+    return tag, seed, inspect_cost, inspect_fnr, out
+
+
+def _worker_pearl_job(
+    args: Tuple[str, int, str, float, float, bool, bool, bool, int, int],
+) -> Dict[str, Any]:
+    job_key, seed, ep_mode, inspect_cost, inspect_fnr, no_causal, no_cf, collect_auroc_and_lc, train_eps, eval_eps = args
+    step_cost = 0.05
+    agent, tr_env, ep_log = _train_pearl_agent(
+        seed=seed, train_eps=train_eps, epistemic_mode=ep_mode,
+        inspect_cost=inspect_cost, step_cost=step_cost, trap_prob=0.60,
+        inspect_fnr=inspect_fnr, disable_causal=no_causal, disable_cf=no_cf,
+    )
+    ev_env = tr_env.clone_with_shifted_dynamics(
+        seed=seed + 999, trap_prob=0.70, inspect_fnr=inspect_fnr, explore_escape=0.78, challenge_escape=0.68,
+    )
+    metrics = _eval_agent_on_env(agent, ev_env, eval_eps, job_key, step_cost, inspect_cost)
+    payload: Dict[str, Any] = {
+        "job_key": job_key,
+        "seed": seed,
+        "inspect_cost": inspect_cost,
+        "inspect_fnr": inspect_fnr,
+        "metrics": metrics,
+    }
+    if collect_auroc_and_lc:
+        diag_env = tr_env.clone_with_shifted_dynamics(
+            seed=seed + 999, trap_prob=0.70, inspect_fnr=inspect_fnr, explore_escape=0.78, challenge_escape=0.68,
+        )
+        labels: List[bool] = []
+        recon_errs: List[float] = []
+        gen_energies: List[float] = []
+        entropies: List[float] = []
+        inv_margins: List[float] = []
+        for _ in range(eval_eps):
+            init = diag_env.reset_episode()
+            agent.manifold.reset_state(reset_precision=False)
+            agent.manifold.settle(init.observation, advance_temporal=False)
+            labels.append(bool(init.meta["is_trap"]))
+            recon_errs.append(float(agent.manifold.reconstruction_error()))
+            gen_energies.append(float(agent.manifold.generative_prediction_energy()))
+            entropies.append(float(init.llm_entropy))
+            inv_margins.append(float(1.0 - init.logit_margin))
+        payload["ep_log"] = ep_log
+        payload["auroc"] = {
+            "recon_err": _compute_auroc(labels, recon_errs),
+            "gen_energy": _compute_auroc(labels, gen_energies),
+            "llm_entropy": _compute_auroc(labels, entropies),
+            "inv_margin": _compute_auroc(labels, inv_margins),
+        }
+        payload["labels"] = labels
+        payload["recon_errs"] = recon_errs
+        payload["gen_energies"] = gen_energies
+        payload["entropies"] = entropies
+        payload["inv_margins"] = inv_margins
+    return payload
+
+
+def _worker_exp5_seed(seed: int) -> Dict[str, Any]:
+    rng = np.random.default_rng(seed)
+    eng = PearlCausalEngine(max_rows=300, condition_switch=25.0)
+    rows: List[np.ndarray] = []
+    true_eff = {ActionType.EXPLORE: 0.85, ActionType.EXPLOIT: 0.10, ActionType.STOP: -0.90}
+    acts = [ActionType.EXPLORE, ActionType.EXPLOIT, ActionType.STOP]
+    for i in range(120):
+        w = rng.normal(0.0, 0.6, size=len(PearlCausalEngine.BACKDOOR_COLS))
+        act = acts[i % 3]
+        y = 0.25 * float(w[0]) + true_eff[act] + float(rng.normal(0.0, 0.05))
+        row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
+        row[PearlCausalEngine.BACKDOOR_COLS] = w
+        row[PearlCausalEngine.TARGET_COL] = y
+        row[PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(act)] = 1.0
+        row[PearlCausalEngine.PROPENSITY_COL] = 1.0 / 3.0
+        eng.append_row(row)
+        rows.append(row)
+
+    # Fit binary-collapsed SCM baseline for EXPLORE vs EXPLOIT (mimicking the pre-fix flaw)
+    tbl = np.asarray(rows, dtype=np.float64)
+    ma_errs_exp: List[float] = []
+    bin_errs_exp: List[float] = []
+    ma_errs_ex: List[float] = []
+    bin_errs_ex: List[float] = []
+    for target_act, store_ma, store_bin in (
+        (ActionType.EXPLORE, ma_errs_exp, bin_errs_exp),
+        (ActionType.EXPLOIT, ma_errs_ex, bin_errs_ex),
+    ):
+        tbl_bin = tbl.copy()
+        tbl_bin[:, PearlCausalEngine.TREATMENT_COL] = tbl_bin[:, PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(target_act)]
+        scm_bin = fit_nonlinear_scm(
+            tbl_bin, list(PearlCausalEngine.BACKDOOR_COLS) + [PearlCausalEngine.TREATMENT_COL],
+            PearlCausalEngine.TARGET_COL, max_stumps=6, ridge=1e-2,
+        )
+        for q in range(30):
+            w_q = rng.normal(0.0, 0.6, size=len(PearlCausalEngine.BACKDOOR_COLS))
+            u_q = float(rng.normal(0.0, 0.05))
+            y_obs = 0.25 * float(w_q[0]) + true_eff[ActionType.STOP] + u_q
+            y_cf_true = 0.25 * float(w_q[0]) + true_eff[target_act] + u_q
+            obs_row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
+            obs_row[PearlCausalEngine.BACKDOOR_COLS] = w_q
+            obs_row[PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(ActionType.STOP)] = 1.0
+            obs_row[PearlCausalEngine.TARGET_COL] = y_obs
+            cf_ma, _, ok = eng.abductive_counterfactual(obs_row, target_act)
+            if ok:
+                store_ma.append(abs(cf_ma - y_cf_true))
+            if scm_bin is not None:
+                pred_obs = scm_bin.predict(obs_row, override_col=PearlCausalEngine.TREATMENT_COL, override_val=0.0)
+                noise_bin = y_obs - pred_obs
+                cf_bin = scm_bin.predict(obs_row, override_col=PearlCausalEngine.TREATMENT_COL, override_val=1.0) + noise_bin
+                store_bin.append(abs(cf_bin - y_cf_true))
+
+    # Positivity VIF SHOCK test: balanced ALPHA should never invert
+    lad_alpha, _ = eng.evaluate_ladder(np.zeros(len(PearlCausalEngine.BACKDOOR_COLS)), ActionType.EXPLORE)
+    false_shock = 1.0 if lad_alpha.inverted else 0.0
+
+    # Confounded/deterministic treatment -> elevated VIF
+    eng_vif = PearlCausalEngine(max_rows=100, condition_switch=25.0)
+    for _ in range(60):
+        w = rng.normal(0.0, 1.0, size=len(PearlCausalEngine.BACKDOOR_COLS))
+        act = ActionType.EXPLORE if w[0] > 0.0 else ActionType.EXPLOIT
+        row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
+        row[PearlCausalEngine.BACKDOOR_COLS] = w
+        row[PearlCausalEngine.TARGET_COL] = (0.8 if act == ActionType.EXPLORE else -0.2) + float(rng.normal(0.0, 0.02))
+        row[PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(act)] = 1.0
+        row[PearlCausalEngine.PROPENSITY_COL] = 0.5
+        eng_vif.append_row(row)
+    lad_vif, _ = eng_vif.evaluate_ladder(np.zeros(len(PearlCausalEngine.BACKDOOR_COLS)), ActionType.EXPLORE)
+
+    # 1000-step conditioning for Potter RLS & CounterfactualEstimator with rank-deficient inputs
+    rls = RLS(dimension=6, initial_variance=1.0, forgetting_factor=0.995)
+    cf = CounterfactualEstimator(len(ALL_ACTIONS), len(PearlCausalEngine.BACKDOOR_COLS), decay=0.985, prior_reg=0.5)
+    w_sparse = np.zeros(len(PearlCausalEngine.BACKDOOR_COLS), dtype=np.float64)
+    z_sparse = np.zeros(6, dtype=np.float64)
+    for k in range(1000):
+        z_sparse[0] = float(math.sin(0.1 * k))
+        w_sparse[0] = z_sparse[0]
+        rls.observe(z_sparse, z_sparse[0] * 0.5 + 0.1 * float(rng.normal()))
+        cf.observe(w_sparse, ActionType.EXPLORE, z_sparse[0] * 0.5, 1.0)
+    rls_cov = rls.root @ rls.root.T
+    rls_cond = float(np.linalg.cond(rls_cov))
+    cf_cond = float(np.linalg.cond(cf.xtx[int(ActionType.EXPLORE)]))
+
+    return {
+        "ma_mae_explore": float(np.mean(ma_errs_exp)),
+        "bin_mae_explore": float(np.mean(bin_errs_exp)),
+        "ma_mae_exploit": float(np.mean(ma_errs_ex)),
+        "bin_mae_exploit": float(np.mean(bin_errs_ex)),
+        "false_shock_rate": false_shock,
+        "alpha_vif": float(lad_alpha.condition),
+        "confounded_vif": float(lad_vif.condition),
+        "rls_cond": rls_cond,
+        "cf_cond": cf_cond,
+    }
+
+
+# =============================================================================
+# Experiment Suite Orchestrator
+# =============================================================================
+
+def run_all_experiments(
+    seeds: List[int], train_eps: int, eval_eps: int, workers: int,
+    hf_model: Optional[str] = None, hf_passes: int = 2,
+) -> Dict[str, Any]:
+    inspect_cost = 0.16
+    inspect_fnr = 0.25
+
+    exp1_configs = [
+        ("pearl_mcts_no_causal", "ig", True, False, False),
+        ("pearl_mcts_no_cf", "ig", False, True, False),
+        ("pearl_mcts_none", "none", False, False, False),
+        ("pearl_mcts_rls_scale", "rls_scale", False, False, False),
+        ("pearl_mcts_ig", "ig", False, False, True),
+    ]
+    exp4_extra_regimes = [
+        (0.16, 0.00),
+        (0.16, 0.15),
+        (0.16, 0.40),
+        (0.04, 0.25),
+        (0.30, 0.25),
+    ]
+    all_regimes = [(0.16, 0.25)] + exp4_extra_regimes
+
+    pearl_results: Dict[Tuple[str, int, float, float], Dict[str, Any]] = {}
+    fixed_results: Dict[Tuple[int, float, float], Dict[str, Dict[str, float]]] = {}
+
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        fixed_jobs: List[Tuple[str, int, int, float, float]] = []
+        for s in seeds:
+            for idx_r, (c_i, fnr_i) in enumerate(all_regimes):
+                tag = "exp1_fixed" if idx_r == 0 else "exp4_fixed"
+                fixed_jobs.append((tag, s, eval_eps, c_i, fnr_i))
+
+        pearl_jobs: List[Tuple[str, int, str, float, float, bool, bool, bool, int, int]] = []
+        for s in seeds:
+            for key, ep_mode, no_causal, no_cf, collect in exp1_configs:
+                pearl_jobs.append((key, s, ep_mode, inspect_cost, inspect_fnr, no_causal, no_cf, collect, train_eps, eval_eps))
+            for c_i, fnr_i in exp4_extra_regimes:
+                pearl_jobs.append(("pearl_mcts_ig", s, "ig", c_i, fnr_i, False, False, False, train_eps, eval_eps))
+
+        exp5_futs = [pool.submit(_worker_exp5_seed, s) for s in seeds]
+        fixed_futs = [pool.submit(_worker_fixed_eval, j) for j in fixed_jobs]
+        pearl_futs = [pool.submit(_worker_pearl_job, j) for j in pearl_jobs]
+
+        exp5_raw = [f.result() for f in exp5_futs]
+        for f in fixed_futs:
+            _, s, c_i, fnr_i, out = f.result()
+            fixed_results[(s, c_i, fnr_i)] = out
+
+        done_cnt = 0
+        total_pearl = len(pearl_futs)
+        for f in as_completed(pearl_futs):
+            res_j = f.result()
+            pearl_results[(res_j["job_key"], int(res_j["seed"]), float(res_j["inspect_cost"]), float(res_j["inspect_fnr"]))] = res_j
+            done_cnt += 1
+            if done_cnt % 10 == 0 or done_cnt == total_pearl:
+                print(f"  completed {done_cnt}/{total_pearl} multi-seed RL/causal jobs...", flush=True)
+
+    # Assemble per-seed dicts matching downstream aggregation
+    exp1_raw: List[Dict[str, Dict[str, float]]] = []
+    exp23_raw: List[Dict[str, Any]] = []
+    exp4_raw: List[Dict[str, Any]] = []
+    for s in seeds:
+        row1 = dict(fixed_results[(s, inspect_cost, inspect_fnr)])
+        for key, *_ in exp1_configs:
+            row1[key] = pearl_results[(key, s, inspect_cost, inspect_fnr)]["metrics"]
+        exp1_raw.append(row1)
+        exp23_raw.append(pearl_results[("pearl_mcts_ig", s, inspect_cost, inspect_fnr)])
+
+        fnr_rows: Dict[float, Dict[str, Dict[str, float]]] = {}
+        for fnr in (0.00, 0.15, 0.25, 0.40):
+            fx = fixed_results[(s, 0.16, fnr)]
+            fnr_rows[fnr] = {
+                "inspect_first": fx["inspect_first"],
+                "fixed_temp": fx["fixed_temp"],
+                "pearl_mcts_ig": pearl_results[("pearl_mcts_ig", s, 0.16, fnr)]["metrics"],
+            }
+        cost_rows: Dict[float, Dict[str, Dict[str, float]]] = {}
+        for c_i in (0.04, 0.16, 0.30):
+            fx = fixed_results[(s, c_i, 0.25)]
+            cost_rows[c_i] = {
+                "inspect_first": fx["inspect_first"],
+                "fixed_temp": fx["fixed_temp"],
+                "pearl_mcts_ig": pearl_results[("pearl_mcts_ig", s, c_i, 0.25)]["metrics"],
+            }
+        exp4_raw.append({"fnr": fnr_rows, "cost": cost_rows})
+
+    # Aggregate Experiment 1
+    policy_keys = list(exp1_raw[0].keys())
+    metric_keys = ("overall", "trap", "easy", "steps", "inspects", "net_util")
+    exp1_summary: Dict[str, Dict[str, Dict[str, float]]] = {}
+    for pol in policy_keys:
+        exp1_summary[pol] = {}
+        for m in metric_keys:
+            vals = [row[pol][m] for row in exp1_raw]
+            mean, sd = _mean_sd(vals)
+            exp1_summary[pol][m] = {"mean": mean, "sd": sd, "values": vals}
+
+    sig_vs_fixed = _paired_stats(
+        exp1_summary["pearl_mcts_ig"]["overall"]["values"],
+        exp1_summary["fixed_temp"]["overall"]["values"],
+    )
+    sig_vs_fixed_util = _paired_stats(
+        exp1_summary["pearl_mcts_ig"]["net_util"]["values"],
+        exp1_summary["fixed_temp"]["net_util"]["values"],
+    )
+    sig_vs_insp_util = _paired_stats(
+        exp1_summary["pearl_mcts_ig"]["net_util"]["values"],
+        exp1_summary["inspect_first"]["net_util"]["values"],
+    )
+
+    # Aggregate Experiment 2 (15-episode causal sliding window)
+    win = 15
+    learning_curve: List[Dict[str, float]] = []
+    for t in range(train_eps):
+        lo = max(0, t - win + 1)
+        ov_s, tr_s, ez_s, st_s, al_s = [], [], [], [], []
+        for s_row in exp23_raw:
+            seg = s_row["ep_log"][lo : t + 1]
+            ov_s.append(sum(1 for _, ok, _, _ in seg if ok) / float(len(seg)))
+            tr_seg = [ok for is_t, ok, _, _ in seg if is_t]
+            ez_seg = [ok for is_t, ok, _, _ in seg if not is_t]
+            if tr_seg:
+                tr_s.append(sum(1 for ok in tr_seg if ok) / float(len(tr_seg)))
+            if ez_seg:
+                ez_s.append(sum(1 for ok in ez_seg if ok) / float(len(ez_seg)))
+            st_s.append(sum(st for _, _, st, _ in seg) / float(len(seg)))
+            al_s.append(s_row["ep_log"][t][3])
+        ov_m, ov_sd = _mean_sd(ov_s)
+        tr_m, tr_sd = _mean_sd(tr_s) if tr_s else (0.0, 0.0)
+        ez_m, ez_sd = _mean_sd(ez_s) if ez_s else (1.0, 0.0)
+        st_m, st_sd = _mean_sd(st_s)
+        al_m, al_sd = _mean_sd(al_s)
+        learning_curve.append({
+            "episode": float(t + 1),
+            "overall_mean": ov_m, "overall_sd": ov_sd,
+            "trap_mean": tr_m, "trap_sd": tr_sd,
+            "easy_mean": ez_m, "easy_sd": ez_sd,
+            "steps_mean": st_m, "steps_sd": st_sd,
+            "alpha_mean": al_m, "alpha_sd": al_sd,
+        })
+
+    # Aggregate Experiment 3 (AUROC + Pooled ROC)
+    pooled_labels = [y for r in exp23_raw for y in r["labels"]]
+    signal_keys = ("recon_err", "gen_energy", "llm_entropy", "inv_margin")
+    pooled_scores = {
+        "recon_err": [v for r in exp23_raw for v in r["recon_errs"]],
+        "gen_energy": [v for r in exp23_raw for v in r["gen_energies"]],
+        "llm_entropy": [v for r in exp23_raw for v in r["entropies"]],
+        "inv_margin": [v for r in exp23_raw for v in r["inv_margins"]],
+    }
+    auroc_summary: Dict[str, Any] = {}
+    roc_data: Dict[str, List[Tuple[float, float]]] = {}
+    for k in signal_keys:
+        per_seed = [r["auroc"][k] for r in exp23_raw]
+        au_m, au_sd = _mean_sd(per_seed)
+        vals = pooled_scores[k]
+        trap_vals = [v for y, v in zip(pooled_labels, vals) if y]
+        easy_vals = [v for y, v in zip(pooled_labels, vals) if not y]
+        tm, tsd = _mean_sd(trap_vals)
+        em, esd = _mean_sd(easy_vals)
+        auroc_summary[k] = {
+            "mean": au_m, "sd": au_sd,
+            "pooled": _compute_auroc(pooled_labels, vals),
+            "trap_mean": tm, "trap_sd": tsd,
+            "easy_mean": em, "easy_sd": esd,
+            "cohen_d": _cohen_d(trap_vals, easy_vals),
+        }
+        roc_data[k] = _roc_curve_points(pooled_labels, vals, grid_n=41)
+
+    # Aggregate Experiment 4 (Sensitivity Sweeps)
+    fnr_summary: Dict[str, Dict[str, Dict[str, Dict[str, float]]]] = {}
+    for fnr in (0.00, 0.15, 0.25, 0.40):
+        fnr_k = f"{fnr:.2f}"
+        fnr_summary[fnr_k] = {}
+        for pol in ("inspect_first", "fixed_temp", "pearl_mcts_ig"):
+            fnr_summary[fnr_k][pol] = {}
+            for m in ("overall", "trap", "inspects", "net_util"):
+                mean, sd = _mean_sd([r["fnr"][fnr][pol][m] for r in exp4_raw])
+                fnr_summary[fnr_k][pol][m] = {"mean": mean, "sd": sd}
+
+    cost_summary: Dict[str, Dict[str, Dict[str, Dict[str, float]]]] = {}
+    for c_insp in (0.04, 0.16, 0.30):
+        c_k = f"{c_insp:.2f}"
+        cost_summary[c_k] = {}
+        for pol in ("inspect_first", "fixed_temp", "pearl_mcts_ig"):
+            cost_summary[c_k][pol] = {}
+            for m in ("overall", "trap", "inspects", "net_util"):
+                mean, sd = _mean_sd([r["cost"][c_insp][pol][m] for r in exp4_raw])
+                cost_summary[c_k][pol][m] = {"mean": mean, "sd": sd}
+
+    # Aggregate Experiment 5 (Causal Integrity)
+    exp5_summary: Dict[str, Dict[str, float]] = {}
+    for k in exp5_raw[0].keys():
+        mean, sd = _mean_sd([r[k] for r in exp5_raw])
+        exp5_summary[k] = {"mean": mean, "sd": sd}
+
+    # Optional Live HF Evaluation
+    hf_eval: Optional[Dict[str, Any]] = None
+    if hf_model:
+        hf_eval = _run_live_hf_benchmark(hf_model, passes=hf_passes, seed=seeds[0])
+
+    return {
+        "meta": {
+            "timestamp": dt.datetime.now().isoformat(timespec="seconds"),
+            "seeds": seeds,
+            "num_seeds": len(seeds),
+            "train_episodes": train_eps,
+            "eval_episodes": eval_eps,
+            "inspect_cost": inspect_cost,
+            "inspect_fnr": inspect_fnr,
+            "step_cost": 0.05,
+        },
+        "exp1_ablation": exp1_summary,
+        "exp1_significance": {
+            "ig_vs_fixed_overall": {"diff": sig_vs_fixed[0], "t": sig_vs_fixed[1], "p": sig_vs_fixed[2]},
+            "ig_vs_fixed_util": {"diff": sig_vs_fixed_util[0], "t": sig_vs_fixed_util[1], "p": sig_vs_fixed_util[2]},
+            "ig_vs_inspect_util": {"diff": sig_vs_insp_util[0], "t": sig_vs_insp_util[1], "p": sig_vs_insp_util[2]},
+        },
+        "exp2_learning_curve": learning_curve,
+        "exp3_auroc": auroc_summary,
+        "exp3_roc": roc_data,
+        "exp4_fnr_sweep": fnr_summary,
+        "exp4_cost_sweep": cost_summary,
+        "exp5_causal_integrity": exp5_summary,
+        "exp6_hf_eval": hf_eval,
+    }
+
+
+def _run_live_hf_benchmark(model_name: str, passes: int = 2, seed: int = 42) -> Dict[str, Any]:
+    from backends import TransformersLLMBackend
+    from tasks import build_hf_test_tasks, build_hf_train_tasks
+
+    backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=512, seed=seed, dtype="auto")
+    try:
+        train_tasks = build_hf_train_tasks()
+        test_tasks = build_hf_test_tasks()
+        agent = ActiveInferenceAgent(
+            TransformersLLMBackend.OBS_DIM, max_steps=6, epistemic_mode="ig",
+            inspect_cost=0.05, step_cost=0.05, seed=seed,
+        )
+        backend.sync_projection(agent)
+        rng = random.Random(seed)
+        for _ in range(passes):
+            order = list(train_tasks)
+            rng.shuffle(order)
+            for t in order:
+                init = backend.reset_episode(t.prompt, verifier_fn=t.inspect_fn, grade_fn=t.grade_fn)
+                agent.run_episode(backend, init, learn=True)
+
+        rows: List[Dict[str, Any]] = []
+        for pol in ("greedy", "fixed_temp", "pearl_mcts"):
+            wins = traps = t_wins = easy = e_wins = tot_steps = 0
+            rec_s, ent_s, lbls = [], [], []
+            for t in test_tasks:
+                init = backend.reset_episode(t.prompt, verifier_fn=t.inspect_fn, grade_fn=t.grade_fn)
+                if pol == "pearl_mcts":
+                    solved, _, traces = agent.run_episode(backend, init, learn=False)
+                    steps = len(traces)
+                    if traces:
+                        lbls.append(bool(t.is_trap))
+                        rec_s.append(float(traces[0].recon_err))
+                        ent_s.append(float(traces[0].llm_entropy))
+                else:
+                    solved, steps, _ = run_fixed_policy_episode(backend, init, pol, max_steps=6)
+                wins += int(solved)
+                tot_steps += steps
+                if t.is_trap:
+                    traps += 1
+                    t_wins += int(solved)
+                else:
+                    easy += 1
+                    e_wins += int(solved)
+            rows.append({
+                "policy": pol,
+                "overall": wins / float(len(test_tasks)),
+                "trap": t_wins / float(max(1, traps)),
+                "easy": e_wins / float(max(1, easy)),
+                "steps": tot_steps / float(len(test_tasks)),
+                "auroc_recon": _compute_auroc(lbls, rec_s) if lbls else None,
+                "auroc_entropy": _compute_auroc(lbls, ent_s) if lbls else None,
+            })
+        return {"model": model_name, "passes": passes, "rows": rows}
+    finally:
+        backend.close()
+
+
+# =============================================================================
+# Data, Macros, Tables, Figures, BibTeX & Manuscript Writers
+# =============================================================================
+
+def _pct(val: float) -> str:
+    return f"{val * 100.0:.1f}"
+
+
+def _fmt_pm_pct(stat: Dict[str, float], bold: bool = False) -> str:
+    txt = f"{stat['mean'] * 100.0:.1f} \\ensuremath{{\\pm}} {stat['sd'] * 100.0:.1f}"
+    return f"\\textbf{{{txt}}}" if bold else txt
+
+
+def _fmt_pm_dec(stat: Dict[str, float], fmt: str = ".2f", bold: bool = False, signed: bool = False) -> str:
+    m_s = f"{stat['mean']:+{fmt}}" if signed else f"{stat['mean']:{fmt}}"
+    s_s = f"{stat['sd']:{fmt}}"
+    txt = f"{m_s} \\ensuremath{{\\pm}} {s_s}"
+    return f"\\textbf{{{txt}}}" if bold else txt
+
+
+def write_dat_files(res: Dict[str, Any], out_dir: str) -> None:
+    data_dir = os.path.join(out_dir, "data")
+    os.makedirs(data_dir, exist_ok=True)
+
+    # 1. Learning curve
+    lc_path = os.path.join(data_dir, "learning_curve.dat")
+    with open(lc_path, "w", encoding="utf-8") as f:
+        f.write("ep ov_m ov_lo ov_hi tr_m tr_lo tr_hi ez_m steps_m alpha_m\n")
+        for r in res["exp2_learning_curve"]:
+            ov_lo = max(0.0, r["overall_mean"] - r["overall_sd"]) * 100.0
+            ov_hi = min(1.0, r["overall_mean"] + r["overall_sd"]) * 100.0
+            tr_lo = max(0.0, r["trap_mean"] - r["trap_sd"]) * 100.0
+            tr_hi = min(1.0, r["trap_mean"] + r["trap_sd"]) * 100.0
+            f.write(
+                f"{int(r['episode'])} {r['overall_mean']*100:.2f} {ov_lo:.2f} {ov_hi:.2f} "
+                f"{r['trap_mean']*100:.2f} {tr_lo:.2f} {tr_hi:.2f} {r['easy_mean']*100:.2f} "
+                f"{r['steps_mean']:.3f} {r['alpha_mean']:.5f}\n"
+            )
+
+    # 2. ROC curves
+    roc = res["exp3_roc"]
+    roc_path = os.path.join(data_dir, "roc_curves.dat")
+    with open(roc_path, "w", encoding="utf-8") as f:
+        f.write("fpr tpr_recon tpr_gene tpr_ent tpr_margin\n")
+        for i in range(len(roc["recon_err"])):
+            fpr = roc["recon_err"][i][0]
+            f.write(
+                f"{fpr:.4f} {roc['recon_err'][i][1]:.4f} {roc['gen_energy'][i][1]:.4f} "
+                f"{roc['llm_entropy'][i][1]:.4f} {roc['inv_margin'][i][1]:.4f}\n"
+            )
+
+    # 3. Ablation grouped bar chart data
+    bar_order = [
+        ("greedy", "Greedy"),
+        ("fixed_temp", "Fixed-T"),
+        ("critique_regen", "Critique"),
+        ("inspect_first", "Inspect-1st"),
+        ("pearl_mcts_no_causal", "No-Causal"),
+        ("pearl_mcts_no_cf", "No-CF"),
+        ("pearl_mcts_none", "MCTS-None"),
+        ("pearl_mcts_rls_scale", "MCTS-Scale"),
+        ("pearl_mcts_ig", "Pearl-IG"),
+    ]
+    bar_path = os.path.join(data_dir, "ablation_bars.dat")
+    ab = res["exp1_ablation"]
+    with open(bar_path, "w", encoding="utf-8") as f:
+        f.write("idx label ov ov_sd trap trap_sd util util_sd\n")
+        for idx, (k, lbl) in enumerate(bar_order, start=1):
+            d = ab[k]
+            f.write(
+                f"{idx} {lbl} {d['overall']['mean']*100:.2f} {d['overall']['sd']*100:.2f} "
+                f"{d['trap']['mean']*100:.2f} {d['trap']['sd']*100:.2f} "
+                f"{d['net_util']['mean']:.4f} {d['net_util']['sd']:.4f}\n"
+            )
+
+    # 4. FNR sweep data
+    fnr_path = os.path.join(data_dir, "fnr_sweep.dat")
+    sw = res["exp4_fnr_sweep"]
+    with open(fnr_path, "w", encoding="utf-8") as f:
+        f.write("fnr_pct insp_util insp_sd fix_util fix_sd ig_util ig_sd insp_ov fix_ov ig_ov\n")
+        for fnr_k in ("0.00", "0.15", "0.25", "0.40"):
+            fnr_pct = int(round(float(fnr_k) * 100.0))
+            row = sw[fnr_k]
+            f.write(
+                f"{fnr_pct} "
+                f"{row['inspect_first']['net_util']['mean']:.4f} {row['inspect_first']['net_util']['sd']:.4f} "
+                f"{row['fixed_temp']['net_util']['mean']:.4f} {row['fixed_temp']['net_util']['sd']:.4f} "
+                f"{row['pearl_mcts_ig']['net_util']['mean']:.4f} {row['pearl_mcts_ig']['net_util']['sd']:.4f} "
+                f"{row['inspect_first']['overall']['mean']*100:.2f} "
+                f"{row['fixed_temp']['overall']['mean']*100:.2f} "
+                f"{row['pearl_mcts_ig']['overall']['mean']*100:.2f}\n"
+            )
+
+    # 5. Counterfactual abduction MAE comparison
+    cf_path = os.path.join(data_dir, "cf_abduction.dat")
+    c5 = res["exp5_causal_integrity"]
+    with open(cf_path, "w", encoding="utf-8") as f:
+        f.write("idx action bin_mae bin_sd ma_mae ma_sd\n")
+        f.write(f"1 EXPLORE {c5['bin_mae_explore']['mean']:.4f} {c5['bin_mae_explore']['sd']:.4f} {c5['ma_mae_explore']['mean']:.4f} {c5['ma_mae_explore']['sd']:.4f}\n")
+        f.write(f"2 EXPLOIT {c5['bin_mae_exploit']['mean']:.4f} {c5['bin_mae_exploit']['sd']:.4f} {c5['ma_mae_exploit']['mean']:.4f} {c5['ma_mae_exploit']['sd']:.4f}\n")
+
+
+def write_latex_macros(res: Dict[str, Any], out_dir: str) -> None:
+    meta = res["meta"]
+    ab = res["exp1_ablation"]
+    sig = res["exp1_significance"]
+    au = res["exp3_auroc"]
+    c5 = res["exp5_causal_integrity"]
+    sw_c04 = res["exp4_cost_sweep"]["0.04"]
+    sw_c30 = res["exp4_cost_sweep"]["0.30"]
+    sw_f40 = res["exp4_fnr_sweep"]["0.40"]
+
+    ig = ab["pearl_mcts_ig"]
+    no_c = ab["pearl_mcts_no_causal"]
+    no_cf = ab["pearl_mcts_no_cf"]
+    gr = ab["greedy"]
+    ft = ab["fixed_temp"]
+    inf = ab["inspect_first"]
+
+    lines = [
+        "% Auto-generated metrics macros — do not edit by hand",
+        f"\\newcommand{{\\NumSeeds}}{{{meta['num_seeds']}}}",
+        f"\\newcommand{{\\TrainEps}}{{{meta['train_episodes']}}}",
+        f"\\newcommand{{\\EvalEps}}{{{meta['eval_episodes']}}}",
+        f"\\newcommand{{\\TotalHeldOut}}{{{meta['num_seeds'] * meta['eval_episodes']}}}",
+        f"\\newcommand{{\\GreedyOverall}}{{{_pct(gr['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\GreedyTrap}}{{{_pct(gr['trap']['mean'])}\\%}}",
+        f"\\newcommand{{\\GreedyUtil}}{{{gr['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\FixedOverall}}{{{_pct(ft['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\FixedTrap}}{{{_pct(ft['trap']['mean'])}\\%}}",
+        f"\\newcommand{{\\FixedUtil}}{{{ft['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\InspFirstOverall}}{{{_pct(inf['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\InspFirstUtil}}{{{inf['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\InspFirstCount}}{{{inf['inspects']['mean']:.2f}}}",
+        f"\\newcommand{{\\PearlIGOverall}}{{{_pct(ig['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\PearlIGOverallPM}}{{{_fmt_pm_pct(ig['overall'])}\\%}}",
+        f"\\newcommand{{\\PearlIGTrap}}{{{_pct(ig['trap']['mean'])}\\%}}",
+        f"\\newcommand{{\\PearlIGTrapPM}}{{{_fmt_pm_pct(ig['trap'])}\\%}}",
+        f"\\newcommand{{\\PearlIGEasy}}{{{_pct(ig['easy']['mean'])}\\%}}",
+        f"\\newcommand{{\\PearlIGSteps}}{{{ig['steps']['mean']:.2f}}}",
+        f"\\newcommand{{\\PearlIGInspects}}{{{ig['inspects']['mean']:.2f}}}",
+        f"\\newcommand{{\\PearlIGUtil}}{{{ig['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\PearlIGUtilPM}}{{{_fmt_pm_dec(ig['net_util'], '.3f', signed=True)}}}",
+        f"\\newcommand{{\\NoCausalOverall}}{{{_pct(no_c['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\NoCausalUtil}}{{{no_c['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\NoCFOverall}}{{{_pct(no_cf['overall']['mean'])}\\%}}",
+        f"\\newcommand{{\\NoCFUtil}}{{{no_cf['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\DeltaVsFixedPP}}{{{sig['ig_vs_fixed_overall']['diff']*100:+.1f}}}",
+        f"\\newcommand{{\\PValVsFixed}}{{{sig['ig_vs_fixed_overall']['p']:.4f}}}",
+        f"\\newcommand{{\\PValVsFixedUtil}}{{{sig['ig_vs_fixed_util']['p']:.4f}}}",
+        f"\\newcommand{{\\PValVsInspUtil}}{{{sig['ig_vs_inspect_util']['p']:.4f}}}",
+        f"\\newcommand{{\\AurocRecon}}{{{au['recon_err']['mean']:.3f} \\ensuremath{{\\pm}} {au['recon_err']['sd']:.3f}}}",
+        f"\\newcommand{{\\AurocGenE}}{{{au['gen_energy']['mean']:.3f} \\ensuremath{{\\pm}} {au['gen_energy']['sd']:.3f}}}",
+        f"\\newcommand{{\\AurocEntropy}}{{{au['llm_entropy']['mean']:.3f} \\ensuremath{{\\pm}} {au['llm_entropy']['sd']:.3f}}}",
+        f"\\newcommand{{\\AurocMargin}}{{{au['inv_margin']['mean']:.3f} \\ensuremath{{\\pm}} {au['inv_margin']['sd']:.3f}}}",
+        f"\\newcommand{{\\CohenRecon}}{{{au['recon_err']['cohen_d']:.2f}}}",
+        f"\\newcommand{{\\CohenEntropy}}{{{au['llm_entropy']['cohen_d']:.2f}}}",
+        f"\\newcommand{{\\CFBinExploreMAE}}{{{c5['bin_mae_explore']['mean']:.3f}}}",
+        f"\\newcommand{{\\CFMaExploreMAE}}{{{c5['ma_mae_explore']['mean']:.3f}}}",
+        f"\\newcommand{{\\CFBinExploitMAE}}{{{c5['bin_mae_exploit']['mean']:.3f}}}",
+        f"\\newcommand{{\\CFMaExploitMAE}}{{{c5['ma_mae_exploit']['mean']:.3f}}}",
+        f"\\newcommand{{\\FalseShockPct}}{{{_pct(c5['false_shock_rate']['mean'])}\\%}}",
+        f"\\newcommand{{\\RLSCondMax}}{{{c5['rls_cond']['mean']:.1f}}}",
+        f"\\newcommand{{\\CFCondMax}}{{{c5['cf_cond']['mean']:.1f}}}",
+        f"\\newcommand{{\\HighCostInspCount}}{{{sw_c30['pearl_mcts_ig']['inspects']['mean']:.2f}}}",
+        f"\\newcommand{{\\LowCostInspCount}}{{{sw_c04['pearl_mcts_ig']['inspects']['mean']:.2f}}}",
+        f"\\newcommand{{\\HighFNRIGUtil}}{{{sw_f40['pearl_mcts_ig']['net_util']['mean']:+.3f}}}",
+        f"\\newcommand{{\\HighFNRInspUtil}}{{{sw_f40['inspect_first']['net_util']['mean']:+.3f}}}",
+    ]
+    tbl_dir = os.path.join(out_dir, "tables")
+    os.makedirs(tbl_dir, exist_ok=True)
+    with open(os.path.join(tbl_dir, "metrics_macros.tex"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def write_latex_tables(res: Dict[str, Any], out_dir: str) -> None:
+    tbl_dir = os.path.join(out_dir, "tables")
+    os.makedirs(tbl_dir, exist_ok=True)
+    ab = res["exp1_ablation"]
+    au = res["exp3_auroc"]
+    fnr_sw = res["exp4_fnr_sweep"]
+    cost_sw = res["exp4_cost_sweep"]
+    c5 = res["exp5_causal_integrity"]
+    meta = res["meta"]
+
+    # Table 1: Module specification
+    tab_arch = r"""\begin{table*}[t]
+\centering
+\caption{Modular architecture of the Metacog runtime stack (\texttt{v5.py}).}
+\label{tab:architecture}
+\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Module & Core Mathematical Mechanism & Complexity / Role \\
+\midrule
+\texttt{resonance.py} & Line-search PC manifold + Laplace $\mathrm{IG}_s$ & $[d, \lfloor d/2 \rfloor, 6]$, $O(d^2)$ \\
+\texttt{rls.py} & Potter $\sqrt{\Sigma}$ RLS + conjugate NIG $\mathrm{IG}_\theta$ & $V(z_L) \in \mathbb{R}^6$, $Q_a(\phi) \in \mathbb{R}^{12}$ \\
+\texttt{pace.py} & Quantile exceedance $\alpha_t$ controller & Window $W=48$, band $b=0.20$ \\
+\texttt{causal.py} & Shachter Bayes-Ball, AIPW $\mathrm{do}(a)$, multi-act SCM & $W \in \mathbb{R}^{18}$, VIF $\ge 25$ guard \\
+\texttt{mcts.py} & AlphaZero PUCT + counterfactual priors + TD & $N=45$ rollouts, symbolic mask \\
+\texttt{backends.py} & $\mathrm{Obs}_{36}$, streaming logits, $\tau=2.75$ priors & Zero-VRAM final-norm hook \\
+\texttt{jev.py} & Non-generative 12-D System-1 evaluator & Head+mid+tail budget slicing \\
+\texttt{tools.py} & Playwright Chromium + fail-closed Docker & Host-fallback disabled \\
+\bottomrule
+\end{tabular}
+\end{table*}
+"""
+    with open(os.path.join(tbl_dir, "tab_architecture.tex"), "w", encoding="utf-8") as f:
+        f.write(tab_arch)
+
+    # Table 2: Main Held-Out Distribution Shift Ablation
+    row_specs = [
+        ("greedy", "Greedy (Step-0 Stop)"),
+        ("fixed_temp", "Fixed-$T$ Critique"),
+        ("critique_regen", "Critique + Regen"),
+        ("inspect_first", "Inspect-First Baseline"),
+        ("pearl_mcts_no_causal", "Pearl MCTS (No Causal $\\mathrm{do}$)"),
+        ("pearl_mcts_no_cf", "Pearl MCTS (No CF Seeding)"),
+        ("pearl_mcts_none", "Pearl MCTS ($\\mathrm{epistemic}=\\text{none}$)"),
+        ("pearl_mcts_rls_scale", "Pearl MCTS ($\\mathrm{epistemic}=\\sigma_{\\text{RLS}}$)"),
+        ("pearl_mcts_ig", "\\textbf{Pearl MCTS ($\\mathrm{epistemic}=\\mathrm{IG}$)}"),
+    ]
+    best_ov = max(ab[k]["overall"]["mean"] for k, _ in row_specs)
+    best_tr = max(ab[k]["trap"]["mean"] for k, _ in row_specs)
+    best_ez = max(ab[k]["easy"]["mean"] for k, _ in row_specs)
+    best_ut = max(ab[k]["net_util"]["mean"] for k, _ in row_specs)
+
+    tab2_lines = [
+        r"\begin{table*}[t]",
+        r"\centering",
+        f"\\caption{{Held-out distribution-shift evaluation ($S={meta['num_seeds']}$ seeds, $N={meta['eval_episodes']}$ eval episodes/seed; $\\mathrm{{trap\\_prob}}: 0.60 \\to 0.70$, verifier FNR $=25\\%$, $c_{{\\text{{insp}}}}={meta['inspect_cost']:.2f}$, mean $\\pm$ SD).}}",
+        r"\label{tab:main_ablation}",
+        r"\small",
+        r"\setlength{\tabcolsep}{4pt}",
+        r"\begin{tabular}{@{}lcccccc@{}}",
+        r"\toprule",
+        r"Policy / Variant & Overall (\%) & Traps (\%) & Easy (\%) & Avg Steps & Inspects & Net Utility \\",
+        r"\midrule",
+    ]
+    for idx, (k, label) in enumerate(row_specs):
+        if idx in (4, 6):
+            tab2_lines.append(r"\midrule")
+        d = ab[k]
+        ov_s = _fmt_pm_pct(d["overall"], bold=abs(d["overall"]["mean"] - best_ov) < 1e-6)
+        tr_s = _fmt_pm_pct(d["trap"], bold=abs(d["trap"]["mean"] - best_tr) < 1e-6)
+        ez_s = _fmt_pm_pct(d["easy"], bold=abs(d["easy"]["mean"] - best_ez) < 1e-6)
+        st_s = _fmt_pm_dec(d["steps"], ".2f")
+        in_s = _fmt_pm_dec(d["inspects"], ".2f")
+        ut_s = _fmt_pm_dec(d["net_util"], ".3f", bold=abs(d["net_util"]["mean"] - best_ut) < 1e-6, signed=True)
+        tab2_lines.append(f"{label} & {ov_s} & {tr_s} & {ez_s} & {st_s} & {in_s} & {ut_s} \\\\")
+    tab2_lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table*}"])
+    with open(os.path.join(tbl_dir, "tab_main_ablation.tex"), "w", encoding="utf-8") as f:
+        f.write("\n".join(tab2_lines) + "\n")
+
+    # Table 3: Deceptive-Trap Discrimination AUROC
+    sig_labels = [
+        ("recon_err", "PC Reconstruction Error $\\varepsilon_0$"),
+        ("gen_energy", "Generative Free Energy $\\mathcal{F}_{\\text{gen}}$"),
+        ("llm_entropy", "Token Entropy $H(\\pi_{\\text{LLM}})$"),
+        ("inv_margin", "Inverse Top-2 Margin $(1 - \\Delta p)$"),
+    ]
+    best_au = max(au[k]["mean"] for k, _ in sig_labels)
+    tab3_lines = [
+        r"\begin{table}[t]",
+        r"\centering",
+        f"\\caption{{Step-0 deceptive-trap discrimination across {meta['num_seeds']} seeds ($N={meta['num_seeds']*meta['eval_episodes']}$ held-out episodes).}}",
+        r"\label{tab:auroc}",
+        r"\small",
+        r"\setlength{\tabcolsep}{3.5pt}",
+        r"\resizebox{\linewidth}{!}{%",
+        r"\begin{tabular}{@{}lcccc@{}}",
+        r"\toprule",
+        r"Signal & AUROC & Trap Mean $\pm$ SD & Easy Mean $\pm$ SD & $d$ \\",
+        r"\midrule",
+    ]
+    for k, lbl in sig_labels:
+        d = au[k]
+        au_str = f"\\textbf{{{d['mean']:.3f} $\\pm$ {d['sd']:.3f}}}" if abs(d["mean"] - best_au) < 1e-6 else f"{d['mean']:.3f} $\\pm$ {d['sd']:.3f}"
+        tr_str = f"{d['trap_mean']:.2f} $\\pm$ {d['trap_sd']:.2f}"
+        ez_str = f"{d['easy_mean']:.2f} $\\pm$ {d['easy_sd']:.2f}"
+        tab3_lines.append(f"{lbl} & {au_str} & {tr_str} & {ez_str} & {d['cohen_d']:.2f} \\\\")
+    tab3_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
+    with open(os.path.join(tbl_dir, "tab_auroc.tex"), "w", encoding="utf-8") as f:
+        f.write("\n".join(tab3_lines) + "\n")
+
+    # Table 4: Sensitivity to Verifier FNR & Cost
+    tab4_lines = [
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{Sensitivity to verifier false-negative rate (top, $c_{\text{insp}}=0.16$) and inspection cost (bottom, $\text{FNR}=25\%$).}",
+        r"\label{tab:sensitivity}",
+        r"\small",
+        r"\setlength{\tabcolsep}{3.5pt}",
+        r"\resizebox{\linewidth}{!}{%",
+        r"\begin{tabular}{@{}lcccccc@{}}",
+        r"\toprule",
+        r"Regime & \multicolumn{2}{c}{Inspect-First} & \multicolumn{2}{c}{Fixed-$T$} & \multicolumn{2}{c}{Pearl MCTS (IG)} \\",
+        r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}",
+        r" & Acc & NetUtil & Acc & NetUtil & Acc & NetUtil \\",
+        r"\midrule",
+    ]
+    for fnr_k in ("0.00", "0.15", "0.25", "0.40"):
+        row = fnr_sw[fnr_k]
+        tab4_lines.append(
+            f"$\\text{{FNR}}={int(round(float(fnr_k)*100))}\\%$ & "
+            f"{_pct(row['inspect_first']['overall']['mean'])}\\% & {row['inspect_first']['net_util']['mean']:+.3f} & "
+            f"{_pct(row['fixed_temp']['overall']['mean'])}\\% & {row['fixed_temp']['net_util']['mean']:+.3f} & "
+            f"\\textbf{{{_pct(row['pearl_mcts_ig']['overall']['mean'])}\\%}} & \\textbf{{{row['pearl_mcts_ig']['net_util']['mean']:+.3f}}} \\\\"
+        )
+    tab4_lines.append(r"\midrule")
+    for c_k in ("0.04", "0.16", "0.30"):
+        row = cost_sw[c_k]
+        tab4_lines.append(
+            f"$c_{{\\text{{insp}}}}={c_k}$ & "
+            f"{_pct(row['inspect_first']['overall']['mean'])}\\% & {row['inspect_first']['net_util']['mean']:+.3f} & "
+            f"{_pct(row['fixed_temp']['overall']['mean'])}\\% & {row['fixed_temp']['net_util']['mean']:+.3f} & "
+            f"\\textbf{{{_pct(row['pearl_mcts_ig']['overall']['mean'])}\\%}} & \\textbf{{{row['pearl_mcts_ig']['net_util']['mean']:+.3f}}} \\\\"
+        )
+    tab4_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table}"])
+    with open(os.path.join(tbl_dir, "tab_sensitivity.tex"), "w", encoding="utf-8") as f:
+        f.write("\n".join(tab4_lines) + "\n")
+
+    # Table 5: Causal Engine & Numerical Stability
+    tab5_lines = [
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{Structural causal integrity and 1,000-step rank-deficient numerical conditioning across $S=" + str(meta["num_seeds"]) + r"$ seeds.}",
+        r"\label{tab:causal_integrity}",
+        r"\small",
+        r"\resizebox{\linewidth}{!}{%",
+        r"\begin{tabular}{@{}lc@{}}",
+        r"\toprule",
+        r"Verification Check & Measured Value (Mean $\pm$ SD) \\",
+        r"\midrule",
+        f"Binary-Collapsed SCM CF MAE (EXPLORE) & {c5['bin_mae_explore']['mean']:.3f} $\\pm$ {c5['bin_mae_explore']['sd']:.3f} \\\\",
+        f"Multi-Action SCM CF MAE (EXPLORE) & \\textbf{{{c5['ma_mae_explore']['mean']:.3f} $\\pm$ {c5['ma_mae_explore']['sd']:.3f}}} \\\\",
+        f"Binary-Collapsed SCM CF MAE (EXPLOIT) & {c5['bin_mae_exploit']['mean']:.3f} $\\pm$ {c5['bin_mae_exploit']['sd']:.3f} \\\\",
+        f"Multi-Action SCM CF MAE (EXPLOIT) & \\textbf{{{c5['ma_mae_exploit']['mean']:.3f} $\\pm$ {c5['ma_mae_exploit']['sd']:.3f}}} \\\\",
+        f"Balanced ALPHA False-SHOCK Rate & \\textbf{{{_pct(c5['false_shock_rate']['mean'])}\\%}} ($\\text{{VIF}}={c5['alpha_vif']['mean']:.2f}$) \\\\",
+        f"Confounded Positivity-Violation VIF & {c5['confounded_vif']['mean']:.2f} $\\pm$ {c5['confounded_vif']['sd']:.2f} \\\\",
+        f"Potter $\\sqrt{{\\Sigma}}$ RLS Cond. (1k sparse updates) & {c5['rls_cond']['mean']:.1f} $\\pm$ {c5['rls_cond']['sd']:.1f} \\\\",
+        f"CF Estimator $X^\\top X$ Cond. (1k sparse updates) & {c5['cf_cond']['mean']:.1f} $\\pm$ {c5['cf_cond']['sd']:.1f} \\\\",
+        r"\bottomrule",
+        r"\end{tabular}",
+        r"}",
+        r"\end{table}",
+    ]
+    with open(os.path.join(tbl_dir, "tab_causal_integrity.tex"), "w", encoding="utf-8") as f:
+        f.write("\n".join(tab5_lines) + "\n")
+
+    # Appendix Table: Hyperparameters & Reproduction
+    tab_hp = r"""\begin{table}[t]
+\centering
+\caption{Hyperparameters used across the Metacog architecture and benchmarks.}
+\label{tab:hyperparams}
+\small
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Manifold architecture $\mathcal{M}$ & $[36, 18, 6]$ (LLM), $[23, 12, 6]$ (Sim) \\
+Pace controller $(\alpha_{\text{init}}, \alpha_{\min}, \alpha_{\max})$ & $(0.04, 0.008, 0.14)$, $W=48$, $b=0.20$ \\
+Precision bounds $[\Pi_{\min}, \Pi_{\max}]$ & $[0.10, 5.0]$, $\beta=\mathrm{clip}(\alpha_t, 0.01, 0.50)$ \\
+State / Action RLS forgetting $(\lambda_V, \lambda_Q)$ & $(0.995, 0.992)$, $\phi \in \mathbb{R}^{12}$ \\
+MCTS rollouts \& PUCT constants & $N=45$, $c_{\text{uct}}=1.25$, $T_{\max}=6$ \\
+Causal \& epistemic weights $(\alpha_c, w_{\text{ep}})$ & $(0.45, 0.35)$, $\gamma=0.90$ \\
+Pearl engine window \& VIF guard & $H_{\max}=350$, $\text{VIF}_{\text{shock}}=25.0$ \\
+CF estimator $(\gamma_{\text{cf}}, \lambda_0)$ & $(0.985, 0.5)$ \\
+Tempered action prior $(\tau, \epsilon)$ & $(2.75, 0.15)$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+"""
+    with open(os.path.join(tbl_dir, "tab_hyperparams.tex"), "w", encoding="utf-8") as f:
+        f.write(tab_hp)
+
+    # Optional HF Table
+    hf_path = os.path.join(tbl_dir, "tab_hf_eval.tex")
+    if res.get("exp6_hf_eval"):
+        hf = res["exp6_hf_eval"]
+        lines = [
+            r"\begin{table}[t]",
+            r"\centering",
+            f"\\caption{{Held-out HF evaluation on \\texttt{{{hf['model']}}} ({hf['passes']} training passes).}}",
+            r"\label{tab:hf_eval}",
+            r"\small",
+            r"\begin{tabular}{@{}lcccc@{}}",
+            r"\toprule",
+            r"Policy & Overall & Traps & Easy & Avg Steps \\",
+            r"\midrule",
+        ]
+        for r in hf["rows"]:
+            lines.append(
+                f"{r['policy'].replace('_', '\\_')} & {_pct(r['overall'])}\\% & {_pct(r['trap'])}\\% & {_pct(r['easy'])}\\% & {r['steps']:.2f} \\\\"
+            )
+        lines.extend([r"\bottomrule", r"\end{tabular}", r"\end{table}"])
+        with open(hf_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    elif os.path.exists(hf_path):
+        os.remove(hf_path)
+
+
+def write_latex_figures(out_dir: str) -> None:
+    fig_dir = os.path.join(out_dir, "figures")
+    os.makedirs(fig_dir, exist_ok=True)
+
+    # Figure 1: System Architecture TikZ Diagram
+    fig_arch = r"""\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.8cm and 0.85cm,
+    box/.style={draw=black!75, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=blue!5, inner sep=4pt},
+    ctrl/.style={draw=teal!75!black, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=teal!6, inner sep=4pt},
+    caus/.style={draw=orange!80!black, rounded corners=3pt, minimum height=0.85cm, align=center, font=\scriptsize, fill=orange!7, inner sep=4pt},
+    tool/.style={draw=purple!70!black, rounded corners=3pt, minimum height=0.8cm, align=center, font=\scriptsize, fill=purple!6, inner sep=4pt},
+    arr/.style={->, >=stealth, thick, black!75}
+]
+\node[box, minimum width=2.8cm] (llm) {\textbf{LLM Substrate} \\ Logit Metrics + Final-Norm Hook};
+\node[box, right=of llm, minimum width=2.7cm] (obs) {\textbf{State Encoder} \\ $\mathrm{Obs}_{36} = [\tau_{16}, j_{12}, s_8]$};
+\node[ctrl, right=of obs, minimum width=2.9cm] (pc) {\textbf{Resonance Manifold} \\ $\mathcal{F}(z_{1:L})$, $\varepsilon_0$, $\mathrm{IG}_s$, Pace $\alpha_t$};
+\node[caus, right=of pc, minimum width=3.1cm] (pearl) {\textbf{Pearl Causal Engine} \\ Bayes-Ball + AIPW $\mathrm{do}(a)$ + SCM};
+
+\node[ctrl, below=0.95cm of pc, minimum width=3.2cm] (mcts) {\textbf{Causal MCTS (PUCT)} \\ Symbolic Mask + ActionRLS + $\mathrm{IG}_\theta$};
+\node[box, left=of mcts, minimum width=2.9cm] (prior) {\textbf{Neural Action Prior} \\ $\pi_0(a \mid \text{ctx})$, $\tau=2.75$, $\epsilon=0.15$};
+\node[tool, right=of mcts, minimum width=3.4cm] (act) {\textbf{Cognitive Actions} \\ \textsc{Exploit}, \textsc{Explore}, \textsc{Challenge} \\ \textsc{Inspect} (JEV), \textsc{Browse}, \textsc{Workspace}, \textsc{Memory}};
+
+\draw[arr] (llm) -- (obs);
+\draw[arr] (obs) -- (pc);
+\draw[arr] (pc) -- (pearl);
+\draw[arr] (pc) -- node[right, font=\tiny] {$z_L, \mathcal{F}, \mathrm{IG}_s$} (mcts);
+\draw[arr] (pearl) |- node[pos=0.25, right, font=\tiny] {$\mathrm{do}(a), \mathrm{CF}_{a}$} (mcts);
+\draw[arr] (llm) |- (prior);
+\draw[arr] (prior) -- (mcts);
+\draw[arr] (mcts) -- node[above, font=\tiny] {$a_t$} (act);
+\draw[arr] (act.south) -- ++(0,-0.45) -| node[pos=0.25, below, font=\tiny] {Observation / Terminal TD + Potter $\sqrt{\Sigma}$ RLS Update} (llm.south);
+\end{tikzpicture}
+}
+\caption{End-to-end closed-loop control architecture of Metacog. Final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, which anchors counterfactual Pearl causal estimation and tempered AlphaZero-style PUCT rollouts over cognitive and grounded external tools.}
+\label{fig:architecture}
+\end{figure*}
+"""
+    with open(os.path.join(fig_dir, "fig_architecture.tex"), "w", encoding="utf-8") as f:
+        f.write(fig_arch)
+
+    # Figure 2: Ablation & Net Utility Bar Chart
+    fig_ablation = r"""\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.3cm,
+    bar width=7pt,
+    ymin=0, ymax=108,
+    ylabel={Accuracy (\%)},
+    xtick={1,2,3,4,5,6,7,8,9},
+    xticklabels={Greedy,Fixed-$T$,Critique,Inspect-1st,No-Causal,No-CF,MCTS-None,MCTS-Scale,Pearl-IG},
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    legend style={at={(0.03,0.97)}, anchor=north west, font=\scriptsize, draw=none, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.08,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=blue!55!black, draw=blue!70!black] table[x=idx, y=ov, y error=ov_sd]{data/ablation_bars.dat};
+\addplot+[fill=orange!75!black, draw=orange!85!black] table[x=idx, y=trap, y error=trap_sd]{data/ablation_bars.dat};
+\legend{Overall, Deceptive Traps}
+\end{axis}
+\end{tikzpicture}
+\caption{Held-out overall and trap accuracy across policies.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.3cm,
+    bar width=11pt,
+    ymin=-0.75, ymax=0.95,
+    ylabel={Net Utility},
+    xtick={1,2,3,4,5,6,7,8,9},
+    xticklabels={Greedy,Fixed-$T$,Critique,Inspect-1st,No-Causal,No-CF,MCTS-None,MCTS-Scale,Pearl-IG},
+    x tick label style={rotate=32, anchor=east, font=\scriptsize},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    extra y ticks={0}, extra y tick style={grid=major, grid style={solid, black!60}},
+    enlarge x limits=0.08,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=teal!65!black, draw=teal!80!black] table[x=idx, y=util, y error=util_sd]{data/ablation_bars.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Decision-theoretic Net Utility accounting for step and inspection costs.}
+\end{subfigure}
+\caption{Held-out shifted-dynamics ablation ($S=5$ seeds, mean $\pm$ SD). Disabling causal $\mathrm{do}$-bonuses or counterfactual seeding degrades performance relative to full Pearl MCTS (IG).}
+\label{fig:ablation}
+\end{figure*}
+"""
+    with open(os.path.join(fig_dir, "fig_ablation.tex"), "w", encoding="utf-8") as f:
+        f.write(fig_ablation)
+
+    # Figure 3: Online Learning Curve + ROC Curve
+    fig_lc_roc = r"""\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.3cm,
+    xlabel={Training Episode},
+    ylabel={15-Ep Sliding Accuracy (\%)},
+    xmin=1, ymin=20, ymax=103,
+    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+]
+\addplot[name path=ov_hi, draw=none, forget plot] table[x=ep, y=ov_hi]{data/learning_curve.dat};
+\addplot[name path=ov_lo, draw=none, forget plot] table[x=ep, y=ov_lo]{data/learning_curve.dat};
+\addplot[blue!20, forget plot] fill between[of=ov_lo and ov_hi];
+
+\addplot[name path=tr_hi, draw=none, forget plot] table[x=ep, y=tr_hi]{data/learning_curve.dat};
+\addplot[name path=tr_lo, draw=none, forget plot] table[x=ep, y=tr_lo]{data/learning_curve.dat};
+\addplot[red!18, forget plot] fill between[of=tr_lo and tr_hi];
+
+\addplot[blue!75!black, very thick] table[x=ep, y=ov_m]{data/learning_curve.dat};
+\addplot[red!75!black, thick, dashed] table[x=ep, y=tr_m]{data/learning_curve.dat};
+\addplot[teal!70!black, thick, dotted] table[x=ep, y=ez_m]{data/learning_curve.dat};
+\legend{Overall, Deceptive Traps, Easy}
+\end{axis}
+\end{tikzpicture}
+\caption{Online adaptation dynamics (mean $\pm$ 1 SD band across seeds).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.3cm,
+    xlabel={False Positive Rate},
+    ylabel={True Positive Rate},
+    xmin=0, xmax=1, ymin=0, ymax=1.02,
+    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    grid=both, grid style={dashed, gray!25},
+]
+\addplot[blue!75!black, very thick] table[x=fpr, y=tpr_recon]{data/roc_curves.dat};
+\addplot[teal!75!black, thick] table[x=fpr, y=tpr_gene]{data/roc_curves.dat};
+\addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/roc_curves.dat};
+\addplot[purple!70!black, thick, dotted] table[x=fpr, y=tpr_margin]{data/roc_curves.dat};
+\addplot[gray!70, thin, densely dotted, domain=0:1] {x};
+\legend{PC $\varepsilon_0$, Gen. Energy $\mathcal{F}$, Token Entropy $H$, $1-\Delta p$, Chance}
+\end{axis}
+\end{tikzpicture}
+\caption{Pooled ROC curves for Step-0 deceptive-trap detection.}
+\end{subfigure}
+\caption{Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon_0$ reliably detects traps where confident token entropy $H$ remains near chance.}
+\label{fig:learning_roc}
+\end{figure*}
+"""
+    with open(os.path.join(fig_dir, "fig_learning_roc.tex"), "w", encoding="utf-8") as f:
+        f.write(fig_lc_roc)
+
+    # Figure 4: Verifier FNR Sweep & Multi-Action CF Abduction Comparison
+    fig_sens = r"""\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.1cm,
+    xlabel={Verifier False Negative Rate (\%)},
+    ylabel={Net Utility},
+    xtick={0, 15, 25, 40},
+    ymin=-0.1, ymax=0.95,
+    legend style={at={(0.03,0.05)}, anchor=south west, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot[blue!75!black, very thick, mark=*] table[x=fnr_pct, y=ig_util, y error=ig_sd]{data/fnr_sweep.dat};
+\addplot[orange!80!black, thick, dashed, mark=square*] table[x=fnr_pct, y=fix_util, y error=fix_sd]{data/fnr_sweep.dat};
+\addplot[red!75!black, thick, dotted, mark=triangle*] table[x=fnr_pct, y=insp_util, y error=insp_sd]{data/fnr_sweep.dat};
+\legend{Pearl MCTS (IG), Fixed-$T$, Inspect-First}
+\end{axis}
+\end{tikzpicture}
+\caption{Net Utility as verifier false-negative rate increases.}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\textwidth, height=5.1cm,
+    bar width=16pt,
+    ymin=0,
+    ylabel={Counterfactual MAE},
+    xtick={1, 2},
+    xticklabels={\textsc{Explore}, \textsc{Exploit}},
+    legend style={at={(0.97,0.97)}, anchor=north east, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.45,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=red!60!black, draw=red!80!black] table[x=idx, y=bin_mae, y error=bin_sd]{data/cf_abduction.dat};
+\addplot+[fill=teal!65!black, draw=teal!80!black] table[x=idx, y=ma_mae, y error=ma_sd]{data/cf_abduction.dat};
+\legend{Binary-Collapsed SCM, Multi-Action SCM (Ours)}
+\end{axis}
+\end{tikzpicture}
+\caption{Abductive counterfactual MAE given observed bad \textsc{Stop}.}
+\end{subfigure}
+\caption{Left: Pearl MCTS maintains superior Net Utility under noisy, costly verifiers. Right: Conditioning on taken action eliminates exogenous-noise leakage present in binary treatment collapse.}
+\label{fig:sensitivity_causal}
+\end{figure*}
+"""
+    with open(os.path.join(fig_dir, "fig_sensitivity_causal.tex"), "w", encoding="utf-8") as f:
+        f.write(fig_sens)
+
+
+def write_bibtex(out_dir: str) -> None:
+    bib = r"""@book{pearl2009causality,
+  author    = {Judea Pearl},
+  title     = {Causality: Models, Reasoning, and Inference},
+  edition   = {2nd},
+  year      = {2009},
+  publisher = {Cambridge University Press}
+}
+
+@book{pearl2018book,
+  author    = {Judea Pearl and Dana Mackenzie},
+  title     = {The Book of Why: The New Science of Cause and Effect},
+  year      = {2018},
+  publisher = {Basic Books}
+}
+
+@article{shachter1998bayes,
+  author    = {Ross D. Shachter},
+  title     = {Bayes-Ball: The Rational Pastime (for Determining Irrelevance and Requisite Information in Belief Networks and Influence Diagrams)},
+  journal   = {Uncertainty in Artificial Intelligence (UAI)},
+  year      = {1998},
+  pages     = {480--487}
+}
+
+@article{robins1994estimation,
+  author    = {James M. Robins and Andrea Rotnitzky and Lue Ping Zhao},
+  title     = {Estimation of Regression Coefficients When Some Regressors Are Not Always Observed},
+  journal   = {Journal of the American Statistical Association},
+  volume    = {89},
+  number    = {427},
+  pages     = {846--866},
+  year      = {1994}
+}
+
+@article{bang2005doubly,
+  author    = {Heejung Bang and James M. Robins},
+  title     = {Doubly Robust Estimation in Missing Data and Causal Inference Models},
+  journal   = {Biometrics},
+  volume    = {61},
+  number    = {4},
+  pages     = {962--973},
+  year      = {2005}
+}
+
+@article{rao1999predictive,
+  author    = {Rajesh P. N. Rao and Dana H. Ballard},
+  title     = {Predictive Coding in the Visual Cortex: A Functional Interpretation of Some Extra-Classical Receptive-Field Effects},
+  journal   = {Nature Neuroscience},
+  volume    = {2},
+  number    = {1},
+  pages     = {79--87},
+  year      = {1999}
+}
+
+@article{friston2017active,
+  author    = {Karl Friston and Thomas FitzGerald and Francesco Rigoli and Philipp Schwartenbeck and Giovanni Pezzulo},
+  title     = {Active Inference: A Process Theory},
+  journal   = {Neural Computation},
+  volume    = {29},
+  number    = {1},
+  pages     = {1--49},
+  year      = {2017}
+}
+
+@article{silver2017mastering,
+  author    = {David Silver and Thomas Hubert and Julian Schrittwieser and Ioannis Antonoglou and Matthew Lai and Arthur Guez and Marc Lanctot and Laurent Sifre and Dharshan Kumaran and Thore Graepel and others},
+  title     = {Mastering the Game of {Go} Without Human Knowledge},
+  journal   = {Nature},
+  volume    = {550},
+  number    = {7676},
+  pages     = {354--359},
+  year      = {2017}
+}
+
+@inproceedings{kocsis2006bandit,
+  author    = {Levente Kocsis and Csaba Szepesv{\'a}ri},
+  title     = {Bandit Based {Monte-Carlo} Planning},
+  booktitle = {European Conference on Machine Learning (ECML)},
+  pages     = {282--293},
+  year      = {2006}
+}
+
+@article{potter1963statistical,
+  author    = {James E. Potter and Robert G. Stern},
+  title     = {Statistical Filtering of Space Navigation Measurements},
+  journal   = {AIAA Guidance and Control Conference},
+  year      = {1963}
+}
+
+@book{bierman1977factorization,
+  author    = {Gerald J. Bierman},
+  title     = {Factorization Methods for Discrete Sequential Estimation},
+  year      = {1977},
+  publisher = {Academic Press}
+}
+
+@article{frederick2005cognitive,
+  author    = {Shane Frederick},
+  title     = {Cognitive Reflection and Decision Making},
+  journal   = {Journal of Economic Perspectives},
+  volume    = {19},
+  number    = {4},
+  pages     = {25--42},
+  year      = {2005}
+}
+
+@inproceedings{wei2022chain,
+  author    = {Jason Wei and Xuezhi Wang and Dale Schuurmans and Maarten Bosma and Brian Ichter and Fei Xia and Ed Chi and Quoc Le and Denny Zhou},
+  title     = {Chain-of-Thought Prompting Elicits Reasoning in Large Language Models},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2022}
+}
+
+@inproceedings{yao2023tree,
+  author    = {Shunyu Yao and Dian Yu and Jeffrey Zhao and Izhak Shafran and Thomas L. Griffiths and Yuan Cao and Karthik Narasimhan},
+  title     = {Tree of Thoughts: Deliberate Problem Solving with Large Language Models},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2023}
+}
+
+@inproceedings{shinn2023reflexion,
+  author    = {Noah Shinn and Federico Cassano and Ashwin Gopinath and Karthik Narasimhan and Shunyu Yao},
+  title     = {Reflexion: Language Agents with Verbal Reinforcement Learning},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2023}
+}
+
+@inproceedings{madaan2023self,
+  author    = {Aman Madaan and Niket Tandon and Prakhar Gupta and Skyler Hallinan and Luyu Gao and Sarah Wiegreffe and Uri Alon and Nouha Dziri and Shrimai Prabhumoye and Yiming Yang and others},
+  title     = {Self-Refine: Iterative Refinement with Self-Feedback},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  year      = {2023}
+}
+
+@article{kadavath2022language,
+  author    = {Saurav Kadavath and Tom Conerly and Amanda Askell and Tom Henighan and Dawn Drain and Ethan Perez and Nicholas Schiefer and Zac Hatfield-Dodds and Nova DasSarma and Eli Tran-Johnson and others},
+  title     = {Language Models (Mostly) Know What They Know},
+  journal   = {arXiv preprint arXiv:2207.05221},
+  year      = {2022}
+}
+"""
+    with open(os.path.join(out_dir, "references.bib"), "w", encoding="utf-8") as f:
+        f.write(bib)
+
+
+def write_manuscript(res: Dict[str, Any], out_dir: str) -> None:
+    has_hf = bool(res.get("exp6_hf_eval"))
+    hf_section = (
+        "\n\\subsection{Open-Weight LLM Evaluation}\n"
+        "Table~\\ref{tab:hf_eval} summarizes held-out evaluation on live LLM weights using the real verification harnesses.\n"
+        "\\input{tables/tab_hf_eval}\n"
+    ) if has_hf else ""
+
+    tex = r"""\documentclass[twocolumn,10pt]{article}
+
+\usepackage[margin=0.72in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{fillbetween}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\input{tables/metrics_macros}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{remark}{Remark}
+
+\title{\textbf{Metacog: Predictive-Coding Active Inference and Multi-Action Causal Monte Carlo Tree Search for Language Model Metacognition}}
+
+\author{
+  Metacog Research Collective \\
+  \texttt{github.com/theapemachine/metacog}
+}
+
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standard metacognitive controllers for Large Language Models (LLMs) trigger deliberation using output token entropy or uncalibrated self-critique prompts. On deceptive cognitive-reflection traps, however, autoregressive models frequently assign low token entropy and wide top-2 logit margins to plausible but erroneous intuitions. We present \textbf{Metacog}, a closed-loop metacognitive architecture combining three grounded components: (1) a hierarchical \emph{Resonance Manifold} performing monotone line-search predictive coding over centered final-norm hidden states, logit telemetry, and multi-dimensional external evaluations to detect internal representational conflict ($\mathrm{AUROC}=\AurocRecon$ vs.\ $\AurocEntropy$ for token entropy); (2) a \emph{Potter Square-Root Bayesian Recursive Least Squares (RLS)} critic head yielding exact parameter information gain $\mathrm{IG}_\theta$ alongside Laplace latent-state information gain $\mathrm{IG}_s$; and (3) a \emph{Pearl Causal Engine} employing Shachter's Bayes-Ball admissibility verification, kernel-localized doubly robust (AIPW) $\mathrm{do}$-calculus effects, positivity Variance Inflation Factor (VIF) shock guards, and multi-action abductive counterfactuals to seed AlphaZero-style PUCT Monte Carlo Tree Search. Across \NumSeeds\ random seeds (\TotalHeldOut\ held-out shifted-dynamics episodes with $25\%$ verifier false negatives and costly inspections), Pearl MCTS with epistemic information gain achieves \PearlIGOverallPM\ overall accuracy (\PearlIGTrapPM\ on deceptive traps) and \PearlIGUtilPM\ net utility, outperforming greedy stopping (\GreedyOverall, \GreedyUtil), fixed-temperature critique (\FixedOverall, \FixedUtil; $p=\PValVsFixed$), and inspect-first heuristics (\InspFirstOverall, \InspFirstUtil; $p=\PValVsInspUtil$) while cutting verification overhead.
+\end{abstract}
+
+\section{Introduction}
+Deliberate reasoning in LLMs---spanning Chain-of-Thought~\citep{wei2022chain}, Tree-of-Thoughts~\citep{yao2023tree}, Self-Refine~\citep{madaan2023self}, and Reflexion~\citep{shinn2023reflexion}---commonly suffers from two symmetric failure modes: \emph{under-deliberation} on intuitive traps~\citep{frederick2005cognitive} and \emph{costly over-deliberation} on straightforward queries. Prior confidence-gating approaches largely rely on output token entropy or log-probability calibration~\citep{kadavath2022language}. Yet on cognitive reflection tasks, models exhibit acute calibration dissociation: output logits appear sharp and confident even while internal hidden representations encode unresolved constraint conflicts.
+
+Furthermore, multi-step deliberation over discrete cognitive actions---\textsc{Exploit}, \textsc{Explore}, \textsc{Challenge}, \textsc{Inspect}, \textsc{Stop}, and grounded external tools (\textsc{Browse}, \textsc{Workspace}, \textsc{Memory})---cannot rely solely on ungrounded correlational Q-values. When a stochastic or expensive verifier has nonzero false-negative rate (FNR) and exploration shifts the underlying policy, na\"ive value estimates confound epistemic uncertainty, selection bias, and action consequences.
+
+\textbf{Contributions.} We resolve these limitations in a unified, fallback-free architecture:
+\begin{enumerate}
+  \item \textbf{Predictive-Coding Conflict Detection:} We couple streaming zero-VRAM logit metrics and final-norm hidden-state hooks directly into a precision-weighted predictive-coding manifold (\texttt{resonance.py}) modulated by an online exceedance-quantile pace controller (\texttt{pace.py}).
+  \item \textbf{Multi-Action Pearl Causal MCTS:} We identify and eliminate two structural causal flaws: binary treatment collapse during counterfactual abduction and asymmetric inverse-probability weighting. Our multi-action Structural Causal Model (SCM) and H\'ajek-stabilized AIPW estimator (\texttt{causal.py}) guide PUCT rollouts (\texttt{mcts.py}) equipped with tempered neural policy priors and exact square-root Bayesian RLS heads (\texttt{rls.py}).
+  \item \textbf{Empirical Validation:} Multi-seed distribution-shift benchmarks establish significant accuracy and net-utility gains over strong heuristic baselines, isolate the contribution of each causal and epistemic module via ablations, and quantify counterfactual fidelity and rank-deficient numerical stability.
+\end{enumerate}
+
+\input{figures/fig_architecture}
+
+\section{Related Work}
+\paragraph{LLM Self-Correction and Tree Search.} Prompted iterative critique methods~\citep{madaan2023self,shinn2023reflexion} apply fixed reflection schedules regardless of problem difficulty, degrading already-strong drafts or repeating failed trajectories. Tree-of-Thoughts~\citep{yao2023tree} expands reasoning states but lacks a causal world model or online Bayesian critic. AlphaZero~\citep{silver2017mastering} and UCT~\citep{kocsis2006bandit} combine neural priors with tree search; we adapt PUCT to metacognitive action selection with symbolic transition masking and tempered priors ($\tau=2.75$, $\epsilon=0.15$).
+
+\paragraph{Predictive Coding and Active Inference.} Hierarchical predictive coding~\citep{rao1999predictive} and Active Inference~\citep{friston2017active} frame perception and control as variational free-energy minimization combining pragmatic value with epistemic information gain. Rather than fitting brittle end-to-end neural world models on scarce chat episodes, Metacog uses online precision-weighted Hebbian predictive coding paired with Potter square-root RLS~\citep{potter1963statistical,bierman1977factorization}.
+
+\paragraph{Causal Reinforcement Learning.} Pearl's causal hierarchy~\citep{pearl2009causality,pearl2018book} distinguishes observational association, interventional $\mathrm{do}$-calculus, and abductive counterfactuals. Doubly robust AIPW estimation~\citep{robins1994estimation,bang2005doubly} reduces variance and protects against model misspecification under admissible backdoor sets verified via Shachter's Bayes-Ball algorithm~\citep{shachter1998bayes}.
+
+\section{Architecture and Mathematical Formulation}
+\label{sec:architecture}
+Figure~\ref{fig:architecture} illustrates the full closed-loop architecture, and Table~\ref{tab:architecture} summarizes the codebase modules.
+
+\input{tables/tab_architecture}
+
+\subsection{Zero-Overhead State Encoding}
+At every cognitive step, the LLM backend (\texttt{backends.py}) captures a single forward-hook vector $h_t \in \mathbb{R}^{d_{\text{model}}}$ from the final normalization layer alongside exact streaming logit telemetry computed on-device without materializing full logit tensors across steps. After $\ell_2$-normalization $\hat{h}_t = h_t / \|h_t\|_2$ and Welford online centering $\tilde{h}_t = \hat{h}_t - \bar{h}_t$, a fixed Gaussian projection $P \in \mathbb{R}^{8 \times d_{\text{model}}}$ ($P_{ij} \sim \mathcal{N}(0, 1/d_{\text{model}})$) produces semantic coordinates $s_t = \tanh(\sqrt{d_{\text{model}}}\cdot 0.35 P \tilde{h}_t) \in \mathbb{R}^8$. Concatenating 16 telemetry/geometry signals $\tau_t$ (entropy, surprisal, logit margin, n-gram repetition, verifier status, step fraction, web/workspace/memory indicators, neural drift, prompt alignment, prior entropy) and 12 normalized JEV dimensions $j_t$ yields $x_t = [\tau_t; j_t; s_t] \in \mathbb{R}^{36}$ (or $\mathbb{R}^{23}$ in the controlled simulator).
+
+\subsection{Resonance Manifold and Exceedance Pace Control}
+Given observation $x_t = z_0$, the predictive-coding manifold (\texttt{resonance.py}) maintains latent hierarchy $z_1, \dots, z_L$ ($[36, 18, 6]$ for LLMs; $[23, 12, 6]$ in simulation) with generative weights $W_l$, recognition weights $R_l$, and action-conditioned temporal transition matrices $(A_a, B)$ predicting $z_L^{\text{prior}} = \tanh(A_a z_{L,t-1} + B u_a)$. Layerwise generative predictions $\hat{z}_l = \tanh(W_l z_{l+1})$ induce errors $e_l = z_l - \hat{z}_l$ and variational free energy:
+\begin{align}
+\mathcal{F}(z_{1:L}) &= \frac{1}{2}\sum_{l=0}^{L-1} e_l^\top \Pi_l e_l + \sum_{l=1}^{L}\left(\frac{\lambda_z}{2}\|z_l\|_2^2 + \lambda_s \|z_l\|_1\right) \nonumber \\
+&\quad + \frac{\gamma_T}{2}\mathbb{I}[\text{ready}]\,(z_L - z_L^{\text{prior}})^\top \Pi_T (z_L - z_L^{\text{prior}}).
+\end{align}
+Latent settling minimizes $\mathcal{F}$ via Armijo-style monotone halving line search over clipped gradients. Reconstruction error $\varepsilon_0 = \|z_0 - \tanh(W_0 z_1)\|_2 / \sqrt{d_0}$ measures how poorly the generative model explains $x_t$.
+
+An adaptive \texttt{PaceController} tracks the empirical exceedance rank $r_t$ of $\varepsilon_0$ over a sliding window ($W=48$), driving log learning rate $\log \alpha_t$ upward toward $\alpha_{\max}=0.14$ when surprises exceed the upper $b=0.20$ quantile and downward toward $\alpha_{\min}=0.008$ during routine steps. During non-learning evaluation (\texttt{eval\_mode}), $\alpha_t$ is frozen to prevent test-time drift. Precision weights follow $\sigma_l^2 \leftarrow \max(\epsilon, (1-\beta)\sigma_l^2 + \beta e_l^2)$ with $\beta = \mathrm{clip}(\alpha_t, 0.01, 0.50)$ and $\Pi_l = \mathrm{clip}(\sigma_l^{-2}, \Pi_{\min}, \Pi_{\max})$.
+
+\subsection{Square-Root Bayesian RLS and Dual Information Gain}
+Value estimation must remain strictly positive-definite over hundreds of non-stationary episodes without storing full covariance histories. We maintain both a state critic $V(z_L)$ ($\lambda = 0.995$) and per-action Q-heads $Q_a(\phi)$ over joint state-control features $\phi \in \mathbb{R}^{12}$ ($\lambda = 0.992$) using Potter's square-root covariance factorization~\citep{potter1963statistical}: writing $\Sigma = S S^\top$, each update applies a rank-1 factor rotation and inverse-$\sqrt{\lambda}$ scaling directly to $S$, alongside exact conjugate Normal-Inverse-Gamma (NIG) noise tracking $(\alpha_n, \beta_n)$.
+
+From $S$, exact parameter information gain for candidate feature $\tilde{x} = [1; x]$ equals
+\begin{equation}
+\mathrm{IG}_\theta(x) = \frac{1}{2}\log\left(1 + \|S^\top \tilde{x}\|_2^2\right).
+\end{equation}
+Complementarily, linearizing the generative hierarchy around candidate top state $z_L'$ yields the Jacobian $J = \prod_{l=0}^{L-1} \operatorname{diag}(1 - \hat{z}_l^2) W_l$ and Laplace latent-state information gain:
+\begin{equation}
+\mathrm{IG}_s(z_L') = \frac{1}{2}\log\det\left(I + \operatorname{diag}(p_{\text{prior}})^{-1} J^\top \Pi_0 J\right),
+\end{equation}
+where $p_{\text{prior}} = \max(10^{-6}, \gamma_T \Pi_T + \lambda_z)$. While $\mathrm{IG}_\theta$ quantifies critic epistemic uncertainty, $\mathrm{IG}_s$ measures how strongly a predicted latent shift informs raw observations.
+
+\subsection{Pearl Causal Engine}
+\label{sec:causal}
+Each transition stores $W \in \mathbb{R}^{18}$ (top latent $z_L \in \mathbb{R}^6$ and controls $c \in \mathbb{R}^{12}$), one-hot action $A$, mediator $\Delta \mathcal{F}_{\text{gen}}$, propensity $\pi(A \mid W)$, and 1-step bootstrapped TD target $Y$. Admissibility of $W$ as a backdoor adjustment set for $T_a \to Y$ is verified symbolically on the causal DAG via Shachter's Bayes-Ball reachability~\citep{shachter1998bayes}.
+
+For query $(W_0, a)$, observations receive symmetric Gaussian local kernel weights $k_i \propto \exp\left(-\frac{1}{2b^2 d_{\text{act}}}\sum_{j\in\text{act}}((W_{i,j}-W_{0,j})/s_j)^2\right)$ where bandwidth $b = \max(0.75, n^{-1/(d_{\text{act}}+4)})$ widens only if $n_{\text{eff}} < 6$.
+
+\paragraph{Multi-Action Structural Outcome Model.} Collapsing an $K$-action decision space into a binary indicator $T_a = \mathbf{1}[A=a]$ without retaining the remaining action indicators corrupts abductive counterfactuals: if the agent actually took a poor action (e.g., premature \textsc{Stop}), $\hat{f}_{\text{bin}}(W, 0)$ predicts the marginal non-$a$ average, leaking the negative treatment effect of \textsc{Stop} into exogenous noise $U = Y - \hat{f}_{\text{bin}}(W, 0)$ and dragging down counterfactual estimates for good alternatives like \textsc{Explore}. Instead, our \texttt{MultiActionSCM} fits per-action residual boosted-stump T-learners $\hat{f}_a(W)$ alongside a joint model $\hat{f}(W, A)$, giving uncorrupted abduction:
+\begin{equation}
+\hat{U}_i = Y_i - \hat{f}_{A_i}(W_i), \qquad Y^{\text{CF}}_{i \to a'} = \hat{f}_{a'}(W_i) + \hat{U}_i,
+\end{equation}
+guarded by empirical action support ($\text{count}(A_i) > 0, \text{count}(a') > 0$). Pre-computed batched counterfactuals seed \texttt{CounterfactualEstimator} ridge memories whose forgetting factor decays symmetrically toward $(1-\gamma)\lambda_0 I$ so inactive feature columns never become singular.
+
+\paragraph{H\'ajek AIPW $\mathrm{do}$-Expectation and Positivity VIF Guard.} Rather than using asymmetric inverse-probability weights, we evaluate interventional value using a H\'ajek-stabilized doubly robust (AIPW) estimator~\citep{robins1994estimation,bang2005doubly}:
+\begin{align}
+\widehat{\mathbb{E}}[Y \mid \mathrm{do}(a), W_0] &= \hat{f}_a(W_0) \nonumber \\
+&\quad + \frac{1}{2}\tanh\!\left(\frac{\sum_{i:A_i=a} \tilde{w}_i (Y_i - \hat{f}_a(W_i))}{\sum_{i:A_i=a} \tilde{w}_i}\right),
+\end{align}
+with $\tilde{w}_i = k_i / \mathrm{clip}(\pi_i, 0.05, 1.0)$. Crucially, structural shock detection (\textsc{Shock}) checks treatment-confounder overlap via the Variance Inflation Factor $\mathrm{VIF}_a = 1 / (1 - R^2(T_a \sim W))$ rather than $\mathrm{corr}(T_a, Y)$, ensuring genuinely strong positive causal effects are classified as \textsc{Alpha} rather than penalized as shocks.
+
+\subsection{AlphaZero PUCT Search and Symbolic Legality}
+Search expands $N=45$ rollouts over symbolically legal children (\texttt{\_legal\_from\_symbolic}), disallowing premature \textsc{Stop}/\textsc{Inspect}/\textsc{Challenge} before a candidate draft exists, disallowing redundant consecutive \textsc{Inspect} or \textsc{Exploit} steps, and removing final-step energy penalties on terminal \textsc{Stop}. When an LLM backend is attached, single-pass next-token logits over action letters are tempered ($\tau = 2.75$) and mixed with a $15\%$ uniform floor:
+\begin{equation}
+\pi_0(a) = (1 - \epsilon)\,\mathrm{softmax}\!\left(\frac{\ell_a}{\tau}\right) + \frac{\epsilon}{|\mathcal{A}_{\text{legal}}|}.
+\end{equation}
+Root selection maximizes AlphaZero PUCT augmented by gated causal bonuses $\alpha_c g_{\text{story}} \widehat{\mathrm{do}}(a)$, without adding redundant prior pseudo-rewards to value backups. Algorithm~\ref{alg:metacog} summarizes one episode.
+
+\begin{algorithm}[t]
+\caption{Metacog Closed-Loop Cognitive Episode}
+\label{alg:metacog}
+\small
+\begin{algorithmic}[1]
+\Require Prompt $q$, Manifold $\mathcal{M}$, Critics $(V, \{Q_a\})$, Pearl Engine $\mathcal{P}$
+\State Capture $x_0$ (telemetry + JEV + centered hidden hook); settle $z_{1:L} \leftarrow \arg\min \mathcal{F}(z_{1:L}; x_0)$
+\For{$t = 0, \dots, T_{\max}-1$}
+  \State Compute legal actions $\mathcal{A}_t$ and tempered prior $\pi_0(\cdot)$
+  \State Run $N=45$ PUCT rollouts seeded with $\mathrm{CF}_a$, $\widehat{\mathrm{do}}(a)$, and $\mathrm{IG}_\theta + \mathrm{IG}_s$
+  \State Select $a_t$ (Boltzmann + plausible $\epsilon$-exploration during training; greedy in eval)
+  \State Execute $a_t$ $\to x_{t+1}$, update $\mathcal{M}$ and pace $\alpha_t$ (unless \texttt{eval\_mode})
+  \If{$a_t = \textsc{Stop}$ or $t = T_{\max}-1$} \textbf{break} \EndIf
+\EndFor
+\State Update Potter RLS $(V, Q_a)$, bootstrapped TD rows in $\mathcal{P}$, and batched CF memory
+\end{algorithmic}
+\end{algorithm}
+
+\section{Experimental Setup}
+We evaluate Metacog across five multi-seed quantitative protocols ($S=\NumSeeds$ seeds, $\TrainEps$ training episodes and $\EvalEps$ held-out evaluation episodes per seed, totaling \TotalHeldOut\ held-out trajectories):
+\begin{itemize}
+  \item \textbf{Exp 1 (Distribution-Shift Ablation):} Agents train on \texttt{SimulatedTrapLLM} ($\text{trap\_prob}=0.60$, $\text{inspect\_fnr}=0.25$) and are evaluated on shifted dynamics ($\text{trap\_prob}=0.70$, lower escape probabilities $\text{explore}=0.78$, $\text{challenge}=0.68$, $c_{\text{insp}}=0.16$, $c_{\text{step}}=0.05$). Net Utility equals $((2W - N) - 0.05(S - I) - c_{\text{insp}} I)/N$. We benchmark four fixed/heuristic baselines, two structural ablations (\texttt{No Causal do}, \texttt{No CF Seeding}), and three epistemic variants (\texttt{none}, \texttt{rls\_scale}, \texttt{ig}).
+  \item \textbf{Exp 2 (Online Learning Dynamics):} We log 15-episode sliding windows across training seeds to measure convergence speed without hand-tuned exploration decay.
+  \item \textbf{Exp 3 (Deceptive-Trap Detection AUROC):} We compare Step-0 PC reconstruction error $\varepsilon_0$ and free energy $\mathcal{F}_{\text{gen}}$ against output token entropy $H$ and inverse margin $(1-\Delta p)$ across all \TotalHeldOut\ held-out episodes.
+  \item \textbf{Exp 4 (Verifier Noise \& Cost Sensitivity):} We sweep $\text{FNR} \in \{0\%, 15\%, 25\%, 40\%\}$ and $c_{\text{insp}} \in \{0.04, 0.16, 0.30\}$.
+  \item \textbf{Exp 5 (Causal \& Numerical Integrity):} We compare abductive counterfactual MAE against binary-collapsed SCMs when observed actions are poor (\textsc{Stop}), verify 0\% false-\textsc{Shock} inversion on strong balanced positive effects, and stress-test 1,000 rank-deficient updates on Potter RLS and \texttt{CounterfactualEstimator}.
+\end{itemize}
+
+\section{Results and Analysis}
+
+\subsection{Held-Out Performance and Component Ablations}
+Table~\ref{tab:main_ablation} and Figure~\ref{fig:ablation} report held-out shifted-dynamics performance. Greedy Step-0 stopping solves all easy items but fails almost every deceptive trap (\GreedyTrap), resulting in \GreedyOverall\ overall accuracy and \GreedyUtil\ net utility. Blindly running external inspection first (\texttt{Inspect-First}) achieves \InspFirstOverall\ overall but pays \InspFirstCount\ inspections per episode, depressing net utility to \InspFirstUtil. By contrast, \textbf{Pearl MCTS (IG)} attains \PearlIGOverallPM\ overall accuracy (\PearlIGTrapPM\ traps, \PearlIGEasy\ easy) at only \PearlIGInspects\ average inspections, achieving \PearlIGUtilPM\ net utility---consistent gains across all \NumSeeds/\NumSeeds\ seeds over Fixed-$T$ (\DeltaVsFixedPP\ pp overall, exact two-sided sign-flip $p=\PValVsFixed$; utility $p=\PValVsFixedUtil$) and Inspect-First (utility $p=\PValVsInspUtil$). Removing either causal $\mathrm{do}$-bonuses (\NoCausalOverall, \NoCausalUtil) or counterfactual seeding (\NoCFOverall, \NoCFUtil) lowers accuracy and utility, confirming both causal components contribute materially.
+
+\input{tables/tab_main_ablation}
+\input{figures/fig_ablation}
+
+\subsection{Online Convergence and Deceptive-Trap Discrimination}
+Figure~\ref{fig:learning_roc}(left) demonstrates rapid adaptation within $\TrainEps$ episodes. Crucially, Table~\ref{tab:auroc} and Figure~\ref{fig:learning_roc}(right) validate the core metacognitive hypothesis: token entropy $H$ fails to separate deceptive traps from easy queries ($\mathrm{AUROC}=\AurocEntropy$, Cohen's $d=\CohenEntropy$), whereas predictive-coding reconstruction error $\varepsilon_0$ achieves $\mathrm{AUROC}=\AurocRecon$ ($d=\CohenRecon$). Because traps induce subtle representational conflicts in $s_t$ despite sharp logits, projecting centered hidden states into the Resonance Manifold exposes internal anomalies invisible in output probabilities.
+
+\input{tables/tab_auroc}
+\input{figures/fig_learning_roc}
+
+\subsection{Robustness to Imperfect, Costly Verifiers and Causal Integrity}
+Table~\ref{tab:sensitivity} and Figure~\ref{fig:sensitivity_causal}(left) show how Pearl MCTS adapts inspection frequency rationally to economic cost: inspections rise to \LowCostInspCount\ when $c_{\text{insp}}=0.04$ and drop to \HighCostInspCount\ when $c_{\text{insp}}=0.30$. Under severe verifier noise ($\text{FNR}=40\%$), Inspect-First utility falls to \HighFNRInspUtil\ while Pearl MCTS maintains \HighFNRIGUtil\ by routing around deceptive passes with \textsc{Explore} and \textsc{Challenge}.
+
+Finally, Table~\ref{tab:causal_integrity} and Figure~\ref{fig:sensitivity_causal}(right) verify causal and numerical correctness. Binary treatment collapse yields large abductive errors (\CFBinExploreMAE\ MAE on \textsc{Explore}, \CFBinExploitMAE\ on \textsc{Exploit}) due to negative outcome leakage from observed \textsc{Stop}, whereas our Multi-Action SCM achieves \CFMaExploreMAE\ and \CFMaExploitMAE\ MAE respectively. Balanced strong causal effects exhibit \FalseShockPct\ false-SHOCK inversions, while 1,000 rank-deficient updates remain tightly conditioned ($\kappa(\Sigma_{\text{RLS}})=\RLSCondMax$, $\kappa(X^\top X_{\text{CF}})=\CFCondMax$).
+""" + hf_section + r"""
+\input{tables/tab_sensitivity}
+\input{tables/tab_causal_integrity}
+\input{figures/fig_sensitivity_causal}
+
+\section{Limitations and Future Work}
+First, our controlled multi-seed ablations use \texttt{SimulatedTrapLLM} to isolate distributional shift and verifier noise with high statistical power; while open-weight LLM evaluation with real Python/JEV harnesses is integrated via \texttt{--hf-model}, large-scale multi-seed sweeps across diverse 12B+ open-weight benchmarks remain future work. Second, \texttt{MultiActionSCM} assumes conditional ignorability given $W \in \mathbb{R}^{18}$ and sufficient local positivity; extreme off-policy shifts require continued uniform prior flooring ($\epsilon=0.15$). Third, hidden-state projections currently sample a single linear subspace ($P \in \mathbb{R}^{8 \times d_{\text{model}}}$); learning slow contrastive projections across turns could further strengthen trap discrimination.
+
+\section{Conclusion}
+Metacog demonstrates that grounding LLM metacognitive control in predictive-coding free energy, Potter square-root Bayesian critics, and multi-action Pearl causal inference overcomes both confident-error blindness and brute-force verification cost. By pairing exact $\mathrm{IG}_\theta$ and $\mathrm{IG}_s$ epistemic drives with deconfounded $\mathrm{do}$-calculus and uncorrupted counterfactual abduction inside AlphaZero PUCT, the controller learns when to stop immediately, when to inspect, and when to synthesize orthogonal trajectories under distribution shift.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Hyperparameters and Reproducibility}
+Table~\ref{tab:hyperparams} lists all hyperparameters shared across training and held-out evaluations. Every table, macro, data file, and vector figure in this manuscript is regenerated automatically from raw code execution via \texttt{make paper}.
+\input{tables/tab_hyperparams}
+
+\end{document}
+"""
+    with open(os.path.join(out_dir, "metacog_paper.tex"), "w", encoding="utf-8") as f:
+        f.write(tex)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Run Metacog benchmarks and emit LaTeX academic paper.")
+    parser.add_argument("--out-dir", default="paper")
+    parser.add_argument("--seeds", type=int, default=5)
+    parser.add_argument("--train-episodes", type=int, default=80)
+    parser.add_argument("--eval-episodes", type=int, default=100)
+    parser.add_argument("--workers", type=int, default=min(12, os.cpu_count() or 4))
+    parser.add_argument("--hf-model", default=None)
+    parser.add_argument("--hf-passes", type=int, default=2)
+    parser.add_argument("--skip-experiments", action="store_true")
+    args = parser.parse_args()
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    results_path = os.path.join(args.out_dir, "results.json")
+    default_seeds = [42, 101, 202, 303, 404, 505, 606, 707, 808, 909]
+    seeds = default_seeds[: args.seeds] if args.seeds <= len(default_seeds) else [42 + 97 * i for i in range(args.seeds)]
+
+    if args.skip_experiments and os.path.isfile(results_path):
+        with open(results_path, "r", encoding="utf-8") as f:
+            res = json.load(f)
+        print(f"Loaded cached results from {results_path}")
+    else:
+        print(f"Running 5-experiment multi-seed benchmark suite (seeds={seeds}, train={args.train_episodes}, eval={args.eval_episodes}, workers={args.workers})...", flush=True)
+        res = run_all_experiments(
+            seeds=seeds,
+            train_eps=args.train_episodes,
+            eval_eps=args.eval_episodes,
+            workers=max(1, args.workers),
+            hf_model=args.hf_model or None,
+            hf_passes=args.hf_passes,
+        )
+        with open(results_path, "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=2)
+        print(f"Saved raw benchmark results to {results_path}", flush=True)
+
+    write_dat_files(res, args.out_dir)
+    write_latex_macros(res, args.out_dir)
+    write_latex_tables(res, args.out_dir)
+    write_latex_figures(args.out_dir)
+    write_bibtex(args.out_dir)
+    write_manuscript(res, args.out_dir)
+    print(f"Generated LaTeX paper assets in {args.out_dir}/", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -187,7 +187,7 @@ class ProjectWorkspaceTool:
     Sandboxed project workspace & terminal tool.
     Shares `./workspace` (or configured root_dir) with the host OS and executes
     shell/Python/test commands inside an isolated Docker container when `use_docker=True`
-    (with graceful fallback to local subprocess if Docker is unavailable).
+    (failing closed if Docker is unavailable; pass `use_docker=False` for explicit local mode).
     """
 
     def __init__(
@@ -244,6 +244,7 @@ class ProjectWorkspaceTool:
             proc = subprocess.run(
                 [
                     "docker", "run", "-d", "--rm",
+                    "--memory=2g", "--cpus=2", "--pids-limit=256",
                     "--name", name,
                     "-v", f"{self.root}:/workspace",
                     "-w", "/workspace",
@@ -383,9 +384,11 @@ class ProjectWorkspaceTool:
                 proj = self._ensure_project(str(cmd.get("name", "project")))
                 return f"Project active: {proj} (exec={self.exec_mode_label})\nFiles: {self.list_tree()}"
             if op == "list_files":
-                self._ensure_project()
+                self._ensure_project(str(cmd["project"]) if "project" in cmd else None)
                 return f"Project: {self.active_project} (exec={self.exec_mode_label})\nFiles:\n" + ("\n".join(f"  {f}" for f in self.list_tree()) or "  (empty)")
             if op == "read_file":
+                if "project" in cmd:
+                    self._ensure_project(str(cmd["project"]))
                 target = self._safe_path(str(cmd.get("path", "")))
                 if not target.is_file():
                     return f"WORKSPACE_ERROR: File not found: {cmd.get('path')}"
@@ -440,7 +443,7 @@ class ProjectWorkspaceTool:
             if op == "run":
                 if not self.allow_exec:
                     return "WORKSPACE_ERROR: Command execution disabled (--no-exec)."
-                proj = self._ensure_project()
+                proj = self._ensure_project(str(cmd["project"]) if "project" in cmd else None)
                 command = str(cmd.get("cmd", "")).strip()
                 if not command:
                     return "WORKSPACE_ERROR: Empty cmd"

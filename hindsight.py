@@ -42,17 +42,16 @@ def _looks_like_error_payload(text: str) -> bool:
     low = text.strip().lower()
     if not low:
         return True
-    if low.startswith(("memory_error", "error:", "validation error")):
+    if low.startswith(("memory_error", "error:", "validation error", "traceback (most recent", "internal server error", "connection refused", "http error", "404 ")):
         return True
-    # Catch server-side Hindsight error responses returned with isError=False
-    if any(tok in low for tok in ("not found", "validation error", "traceback (most recent", "internal server error", "connection refused")):
-        try:
-            obj = json.loads(text)
-            if isinstance(obj, dict) and any(k in obj for k in ("error", "detail", "errors", "message")):
-                return True
-        except json.JSONDecodeError:
-            if len(low) < 400:
-                return True
+    try:
+        obj = json.loads(text)
+        if isinstance(obj, dict) and any(k in obj for k in ("error", "detail", "errors")):
+            return True
+    except json.JSONDecodeError:
+        pass
+    if len(low) < 250 and "bank" in low and "not found" in low:
+        return True
     return False
 
 
@@ -423,20 +422,21 @@ class HindsightMCPTool:
             turn_entry["artifacts"] = artifacts
 
         self.turn_records.append(turn_entry)
-        conversation_payload: List[Dict[str, Any]] = []
-        for rec in self.turn_records[-12:]:
-            conversation_payload.append({"role": "user", "content": rec["user"], "timestamp": rec["timestamp"]})
-            asst_content = rec["assistant"]
-            if "artifacts" in rec:
-                asst_content += "\n\n[Round Artifacts]\n" + json.dumps(rec["artifacts"], ensure_ascii=False, indent=2)
-            conversation_payload.append({"role": "assistant", "content": asst_content, "timestamp": rec["timestamp"]})
+        turn_num = len(self.turn_records)
+        asst_content = assistant_reply
+        if "artifacts" in turn_entry:
+            asst_content += "\n\n[Round Artifacts]\n" + json.dumps(turn_entry["artifacts"], ensure_ascii=False, indent=2)
+        conversation_payload: List[Dict[str, Any]] = [
+            {"role": "user", "content": user_prompt, "timestamp": now_iso},
+            {"role": "assistant", "content": asst_content, "timestamp": now_iso},
+        ]
 
         ctx = str(self.prompts.get("hindsight.retain_context", "Interactive metacognitive terminal chat session"))
         args: Dict[str, Any] = {
             "content": json.dumps(conversation_payload, ensure_ascii=False),
             "context": ctx,
-            "timestamp": self.session_started_at,
-            "document_id": self.chat_session_id,
+            "timestamp": now_iso,
+            "document_id": f"{self.chat_session_id}-t{turn_num:03d}",
             "tags": tags or ["metacog", "hf-chat"],
         }
         return self.call_tool("retain", args)

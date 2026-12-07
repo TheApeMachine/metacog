@@ -276,7 +276,7 @@ class ResonanceManifold:
                 self.B *= decay
             self._project_temporal_norm(prev_action_idx)
         if self.cfg.use_precision:
-            beta = max(self.cfg.precision_beta, 0.1)
+            beta = float(np.clip(self.cfg.precision_beta, 0.01, 0.5))
             for l, err in enumerate(errs):
                 self.error_var[l] = np.maximum(self.cfg.precision_eps, (1.0 - beta) * self.error_var[l] + beta * (err ** 2))
                 self.precision[l] = np.clip(1.0 / self.error_var[l], self.cfg.precision_min, self.cfg.precision_max)

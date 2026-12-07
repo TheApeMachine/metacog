@@ -8,9 +8,25 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from action import ActionType, ACTION_SPECS, ALL_ACTIONS, encode_action_vec
-from causal import CausalCategory, CounterfactualEstimator, NonLinearSCM, PearlCausalEngine, PearlLadderResult
+from causal import CausalCategory, CounterfactualEstimator, PearlCausalEngine, PearlLadderResult
 from resonance import ResonanceManifold
 from rls import ActionRLS, RLS
+
+
+def _legal_from_symbolic(
+    full_avail: List[ActionType], has_cand: bool, inspected: bool, step: int, max_steps: int,
+    last_action: Optional[ActionType] = None,
+) -> List[ActionType]:
+    legal: List[ActionType] = []
+    for a in full_avail:
+        if not has_cand and a in (ActionType.STOP, ActionType.INSPECT, ActionType.CHALLENGE):
+            continue
+        if a == ActionType.INSPECT and (inspected or step >= max_steps - 1):
+            continue
+        if a == ActionType.EXPLOIT and has_cand and last_action == ActionType.EXPLOIT:
+            continue
+        legal.append(a)
+    return legal or list(full_avail)
 
 
 def build_q_features(z_top: np.ndarray, controls_c: np.ndarray) -> np.ndarray:
@@ -49,6 +65,10 @@ class MCTSNode:
     scm_reason: str = "uninitialized"
     prior_prob: float = 1.0
     root_q_val: Optional[float] = None
+    has_candidate: bool = True
+    inspected: bool = False
+    depth_from_root: int = 0
+    cum_cost: float = 0.0
 
     def effective_visits(self) -> float:
         return float(self.visits) + self.counterfactual_mass
@@ -69,6 +89,7 @@ class CausalMCTS:
         self.action_rls = action_rls if action_rls is not None else ActionRLS(len(ALL_ACTIONS), 12)
         self.epistemic_mode, self.c_uct, self.causal_alpha = epistemic_mode, c_uct, causal_alpha
         self.epistemic_weight, self.step_cost, self.max_steps = epistemic_weight, step_cost, max_steps
+        self._has_neural_prior = False
         self.rng = random.Random(seed)
 
     def search(
@@ -78,8 +99,11 @@ class CausalMCTS:
         action_priors: Optional[Dict[ActionType, float]] = None,
         eval_mode: bool = False, inspect_cost: Optional[float] = None,
         episodes_seen: int = 0,
+        all_available_actions: Optional[List[ActionType]] = None,
+        root_inspected: bool = False,
     ) -> Tuple[ActionType, float, Dict[ActionType, Dict[str, Any]]]:
         act_list = list(available_actions) if available_actions else list(ALL_ACTIONS)
+        full_avail = list(all_available_actions) if all_available_actions else list(act_list)
         root_w = np.concatenate([root_z, controls_c])
         q_feat = build_q_features(root_z, controls_c)
         eff_inspect_cost = self.step_cost if inspect_cost is None else inspect_cost
@@ -95,13 +119,17 @@ class CausalMCTS:
                 priors = {a: 1.0 / len(act_list) for a in act_list}
         else:
             priors = {a: 1.0 / len(act_list) for a in act_list}
+        self._has_neural_prior = has_neural_prior
 
-        ladder_evals = {a: self.pearl.evaluate_ladder(root_w, a) for a in act_list}
+        ladder_evals = self.pearl.evaluate_ladders_batch(root_w, act_list)
         ladder_cache: Dict[ActionType, PearlLadderResult] = {a: res[0] for a, res in ladder_evals.items()}
 
         shuffled = list(act_list)
         self.rng.shuffle(shuffled)
-        root = MCTSNode(z_top=root_z.copy(), step=cur_step, untaken_actions=shuffled)
+        root = MCTSNode(
+            z_top=root_z.copy(), step=cur_step, untaken_actions=shuffled,
+            has_candidate=has_candidate, inspected=root_inspected, depth_from_root=0, cum_cost=0.0,
+        )
 
         for _ in range(iterations):
             node = self._select(root)
@@ -111,6 +139,8 @@ class CausalMCTS:
                     root_w if node is root else None,
                     ladder_cache if node is root else None,
                     act_list,
+                    full_avail,
+                    eff_inspect_cost,
                     priors if node is root else None,
                 )
             val = self._simulate(
@@ -179,13 +209,16 @@ class CausalMCTS:
     def _best_child(self, node: MCTSNode) -> MCTSNode:
         best_child, best_score, pv = node.children[0], -1e18, max(1, node.visits)
         is_root = node.parent is None
+        c_eff = self.c_uct * (
+            math.sqrt(max(1, len(node.children))) if (is_root and not self._has_neural_prior) else (1.5 if is_root else 1.0)
+        )
         for ch in node.children:
             if ch.visits == 0:
                 return ch
             if is_root:
                 score = (
                     ch.mean_reward()
-                    + self.c_uct * ch.prior_prob * (math.sqrt(pv) / (1.0 + ch.visits))
+                    + c_eff * ch.prior_prob * (math.sqrt(pv) / (1.0 + ch.visits))
                     + self._causal_bonus(ch)
                 )
             else:
@@ -197,6 +230,7 @@ class CausalMCTS:
     def _expand(
         self, node: MCTSNode, root_w: Optional[np.ndarray],
         ladder_cache: Optional[Dict[ActionType, PearlLadderResult]], act_list: List[ActionType],
+        full_avail: List[ActionType], inspect_cost: float,
         priors: Optional[Dict[ActionType, float]] = None,
     ) -> MCTSNode:
         action = node.untaken_actions.pop()
@@ -205,19 +239,35 @@ class CausalMCTS:
         scm_ready, scm_reason = (lad.scm_ready, lad.scm_reason) if lad is not None else (False, "non_root")
         do_exp, story = (lad.do_expectation, lad.story_category) if lad is not None else (0.0, CausalCategory.UNRESOLVED)
         prior_p = priors.get(action, 1.0 / len(act_list)) if priors is not None else 1.0
+        act_cost = inspect_cost if action == ActionType.INSPECT else self.step_cost
+        child_depth = node.depth_from_root + 1
+        child_cum_cost = node.cum_cost + (0.90 ** node.depth_from_root) * act_cost
+
         if action == ActionType.STOP:
             child = MCTSNode(
                 node.z_top.copy(), node.step + 1, action, node, True,
                 total_reward=cf_val * cf_mass, counterfactual_mass=cf_mass,
                 causal_expectation=do_exp, causal_story=story, scm_ready=scm_ready,
                 scm_reason=scm_reason, prior_prob=prior_p,
+                has_candidate=node.has_candidate, inspected=node.inspected,
+                depth_from_root=child_depth, cum_cost=child_cum_cost,
             )
             node.children.append(child)
             return child
+
+        if action in (ActionType.EXPLOIT, ActionType.EXPLORE, ActionType.CHALLENGE):
+            child_has_cand, child_inspected = True, False
+        elif action == ActionType.INSPECT:
+            child_has_cand, child_inspected = node.has_candidate, True
+        else:
+            child_has_cand, child_inspected = node.has_candidate, False
+
         next_z = self.manifold.predict_next_top(node.z_top, int(action), encode_action_vec(action))
         next_step = node.step + 1
         terminal = next_step >= self.max_steps
-        next_acts = [] if terminal else list(act_list)
+        next_acts = [] if terminal else _legal_from_symbolic(
+            full_avail, child_has_cand, child_inspected, next_step, self.max_steps, last_action=action,
+        )
         if next_acts:
             self.rng.shuffle(next_acts)
         child = MCTSNode(
@@ -225,6 +275,8 @@ class CausalMCTS:
             total_reward=cf_val * cf_mass, counterfactual_mass=cf_mass,
             causal_expectation=do_exp, causal_story=story, scm_ready=scm_ready,
             scm_reason=scm_reason, prior_prob=prior_p,
+            has_candidate=child_has_cand, inspected=child_inspected,
+            depth_from_root=child_depth, cum_cost=child_cum_cost,
         )
         node.children.append(child)
         return child
@@ -246,23 +298,23 @@ class CausalMCTS:
             if q_ready_eff:
                 node.root_q_val = q_clamped
             w_q = min(0.85, 0.45 + 0.05 * q_cnt) if q_ready_eff else 0.0
-            prior_v = 0.25 * math.tanh(math.log(max(1e-4, node.prior_prob * max(1, num_legal_acts)))) if has_neural_prior else 0.0
         else:
             q_pred = s_pred
             q_ready_eff = False
             q_clamped = 0.0
             w_q = 0.0
-            prior_v = 0.0
 
         act_cost = inspect_cost if node.action == ActionType.INSPECT else self.step_cost
 
         if node.action == ActionType.STOP:
+            is_last_step = node.step >= self.max_steps
+            pred_e_pen = 0.0 if is_last_step else (0.10 * min(cur_pred_energy, 3.0))
             if at_root:
-                stop_cost = 0.0 if q_ready_eff else self.step_cost
+                stop_cost = 0.0 if (q_ready_eff or is_last_step) else self.step_cost
                 if q_ready_eff:
-                    return w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost + prior_v)
-                return s_val - stop_cost + prior_v - 0.10 * min(cur_pred_energy, 3.0)
-            leaf_ret = s_val - 0.10 * min(cur_pred_energy, 3.0)
+                    return w_q * q_clamped + (1.0 - w_q) * (s_val - stop_cost)
+                return s_val - stop_cost - pred_e_pen
+            leaf_ret = s_val - pred_e_pen
         else:
             epistemic_bonus = 0.0
             if not eval_mode and node.action is not None and ACTION_SPECS[node.action].epistemic:
@@ -271,8 +323,9 @@ class CausalMCTS:
                 elif self.epistemic_mode == "ig":
                     ig_th = 0.45 * math.tanh((q_pred.ig_theta if at_root else s_pred.ig_theta) / 2.0)
                     state_ig_decay = 1.0 / (1.0 + 0.10 * max(0, episodes_seen))
+                    ig_s_scale = max(6.0, 0.35 * float(self.manifold.arch[0]))
                     epistemic_bonus = self.epistemic_weight * (
-                        ig_th + state_ig_decay * 0.25 * math.tanh(self.manifold.laplace_state_ig(node.z_top) / 6.0)
+                        ig_th + state_ig_decay * 0.25 * math.tanh(self.manifold.laplace_state_ig(node.z_top) / ig_s_scale)
                     )
 
             s_cur = s_val
@@ -290,7 +343,7 @@ class CausalMCTS:
             s_leaf = s_cur - act_cost
 
             if at_root:
-                base_ret = (w_q * q_clamped + (1.0 - w_q) * (s_leaf + prior_v)) if q_ready_eff else (s_leaf + prior_v)
+                base_ret = (w_q * q_clamped + (1.0 - w_q) * s_leaf) if q_ready_eff else s_leaf
                 leaf_ret = base_ret + epistemic_bonus
             else:
                 leaf_ret = s_leaf + epistemic_bonus
@@ -302,8 +355,7 @@ class CausalMCTS:
                 anc = anc.parent
                 depth += 1
             if anc.parent is not None and anc.parent.parent is None:
-                anc_cost = inspect_cost if anc.action == ActionType.INSPECT else self.step_cost
-                rollout_ret = -anc_cost + (0.90 ** depth) * leaf_ret
+                rollout_ret = -node.parent.cum_cost + (0.90 ** depth) * leaf_ret
                 if anc.root_q_val is not None:
                     return 0.60 * anc.root_q_val + 0.40 * rollout_ret
                 return rollout_ret

@@ -1,0 +1,54 @@
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.3cm,
+    xlabel={Training Episode},
+    ylabel={15-Ep Sliding Accuracy (\%)},
+    xmin=1, ymin=20, ymax=103,
+    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    ymajorgrids=true, grid style={dashed, gray!30},
+]
+\addplot[name path=ov_hi, draw=none, forget plot] table[x=ep, y=ov_hi]{data/learning_curve.dat};
+\addplot[name path=ov_lo, draw=none, forget plot] table[x=ep, y=ov_lo]{data/learning_curve.dat};
+\addplot[blue!20, forget plot] fill between[of=ov_lo and ov_hi];
+
+\addplot[name path=tr_hi, draw=none, forget plot] table[x=ep, y=tr_hi]{data/learning_curve.dat};
+\addplot[name path=tr_lo, draw=none, forget plot] table[x=ep, y=tr_lo]{data/learning_curve.dat};
+\addplot[red!18, forget plot] fill between[of=tr_lo and tr_hi];
+
+\addplot[blue!75!black, very thick] table[x=ep, y=ov_m]{data/learning_curve.dat};
+\addplot[red!75!black, thick, dashed] table[x=ep, y=tr_m]{data/learning_curve.dat};
+\addplot[teal!70!black, thick, dotted] table[x=ep, y=ez_m]{data/learning_curve.dat};
+\legend{Overall, Deceptive Traps, Easy}
+\end{axis}
+\end{tikzpicture}
+\caption{Online adaptation dynamics (mean $\pm$ 1 SD band across seeds).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.49\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\textwidth, height=5.3cm,
+    xlabel={False Positive Rate},
+    ylabel={True Positive Rate},
+    xmin=0, xmax=1, ymin=0, ymax=1.02,
+    legend style={at={(0.97,0.05)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    grid=both, grid style={dashed, gray!25},
+]
+\addplot[blue!75!black, very thick] table[x=fpr, y=tpr_recon]{data/roc_curves.dat};
+\addplot[teal!75!black, thick] table[x=fpr, y=tpr_gene]{data/roc_curves.dat};
+\addplot[orange!80!black, thick, dashed] table[x=fpr, y=tpr_ent]{data/roc_curves.dat};
+\addplot[purple!70!black, thick, dotted] table[x=fpr, y=tpr_margin]{data/roc_curves.dat};
+\addplot[gray!70, thin, densely dotted, domain=0:1] {x};
+\legend{PC $\varepsilon_0$, Gen. Energy $\mathcal{F}$, Token Entropy $H$, $1-\Delta p$, Chance}
+\end{axis}
+\end{tikzpicture}
+\caption{Pooled ROC curves for Step-0 deceptive-trap detection.}
+\end{subfigure}
+\caption{Left: Online convergence of Pearl MCTS (IG) during training without explicit heuristic schedules. Right: Predictive-coding reconstruction error $\varepsilon_0$ reliably detects traps where confident token entropy $H$ remains near chance.}
+\label{fig:learning_roc}
+\end{figure*}

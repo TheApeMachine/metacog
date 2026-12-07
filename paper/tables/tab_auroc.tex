@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering
+\caption{Step-0 deceptive-trap discrimination across 5 seeds ($N=500$ held-out episodes).}
+\label{tab:auroc}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Signal & AUROC & Trap Mean $\pm$ SD & Easy Mean $\pm$ SD & $d$ \\
+\midrule
+PC Reconstruction Error $\varepsilon_0$ & 0.933 $\pm$ 0.021 & 0.40 $\pm$ 0.08 & 0.27 $\pm$ 0.05 & 1.65 \\
+Generative Free Energy $\mathcal{F}_{\text{gen}}$ & \textbf{0.940 $\pm$ 0.026} & 11.00 $\pm$ 5.01 & 4.95 $\pm$ 1.95 & 1.38 \\
+Token Entropy $H(\pi_{\text{LLM}})$ & 0.642 $\pm$ 0.030 & 0.24 $\pm$ 0.04 & 0.22 $\pm$ 0.04 & 0.51 \\
+Inverse Top-2 Margin $(1 - \Delta p)$ & 0.683 $\pm$ 0.052 & 0.35 $\pm$ 0.05 & 0.32 $\pm$ 0.05 & 0.66 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}

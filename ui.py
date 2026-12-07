@@ -130,7 +130,11 @@ def print_step_start(info: StepStartInfo, epistemic_mode: str, ui: Ansi, will_st
               else (ui.yellow(f"{info.draft_status:+.2f}") if info.draft_status < -0.1
                     else ui.dim(f"{info.draft_status:+.1f}")))
     )
-    print(f"\n{ui.cyan(f'┌─ [Step {info.step}]')} " + ui.dim(f"recon={info.recon_err:.2f} tempE={info.temporal_err:.2f} genE={info.gen_energy:.2f} pace={info.alpha:.3f} rep={info.rep_ratio:.2f}") + f" {ui.dim('draft=')}{d_str} " + ui.dim(f"│ RLS={rls_str}"), flush=True)
+    mass_str = ""
+    if info.policy_mass < 0.999:
+        m_txt = f" │ P_mass={info.policy_mass:.2f}"
+        mass_str = ui.yellow(m_txt) if info.policy_mass < 0.10 else ui.dim(m_txt)
+    print(f"\n{ui.cyan(f'┌─ [Step {info.step}]')} " + ui.dim(f"recon={info.recon_err:.2f} tempE={info.temporal_err:.2f} genE={info.gen_energy:.2f} pace={info.alpha:.3f} rep={info.rep_ratio:.2f}") + f" {ui.dim('draft=')}{d_str} " + ui.dim(f"│ RLS={rls_str}") + mass_str, flush=True)
     if info.mcts_stats:
         print(f"  {ui.dim('MCTS Rollouts:')}", flush=True)
         for a, st in info.mcts_stats.items():

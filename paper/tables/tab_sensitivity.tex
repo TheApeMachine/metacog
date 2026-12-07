@@ -1,0 +1,25 @@
+\begin{table}[t]
+\centering
+\caption{Sensitivity to verifier false-negative rate (top, $c_{\text{insp}}=0.16$) and inspection cost (bottom, $\text{FNR}=25\%$).}
+\label{tab:sensitivity}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Regime & \multicolumn{2}{c}{Inspect-First} & \multicolumn{2}{c}{Fixed-$T$} & \multicolumn{2}{c}{Pearl MCTS (IG)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+ & Acc & NetUtil & Acc & NetUtil & Acc & NetUtil \\
+\midrule
+$\text{FNR}=0\%$ & 96.8\% & +0.551 & 83.0\% & +0.510 & \textbf{91.8\%} & \textbf{+0.704} \\
+$\text{FNR}=15\%$ & 84.4\% & +0.325 & 83.0\% & +0.510 & \textbf{87.6\%} & \textbf{+0.633} \\
+$\text{FNR}=25\%$ & 78.0\% & +0.223 & 83.0\% & +0.510 & \textbf{92.0\%} & \textbf{+0.700} \\
+$\text{FNR}=40\%$ & 64.6\% & -0.016 & 83.0\% & +0.510 & \textbf{91.8\%} & \textbf{+0.675} \\
+\midrule
+$c_{\text{insp}}=0.04$ & 78.0\% & +0.416 & 83.0\% & +0.510 & \textbf{91.0\%} & \textbf{+0.666} \\
+$c_{\text{insp}}=0.16$ & 78.0\% & +0.223 & 83.0\% & +0.510 & \textbf{92.0\%} & \textbf{+0.700} \\
+$c_{\text{insp}}=0.30$ & 78.0\% & -0.001 & 83.0\% & +0.510 & \textbf{95.6\%} & \textbf{+0.695} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
