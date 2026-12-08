@@ -520,3 +520,178 @@ def localize_beta_attribution(
             "max_tangent_orth_leak_pass": float(max(radial_ratios["pass"], default=0.0)),
         },
     )
+
+
+def extract_unit_hidden_states(
+    model: torch.nn.Module,
+    tokenizer: Any,
+    prompts: Sequence[str],
+    device: Optional[str] = None,
+    max_length: int = 512,
+) -> List[np.ndarray]:
+    """Extract l2-normalized final_norm last-token hidden states for a prompt list."""
+    if not prompts:
+        return []
+    comp = locate_transformer_components(model)
+    final_norm = comp["final_norm"]
+    if device is None:
+        try:
+            device_obj = next(model.parameters()).device
+        except StopIteration:
+            device_obj = torch.device("cpu")
+    else:
+        device_obj = torch.device(device)
+
+    cap_h: List[torch.Tensor] = []
+
+    def _norm_post_hook(_mod: Any, _inputs: Tuple[Any, ...], output: Any) -> None:
+        h_raw = output[0] if isinstance(output, tuple) else output
+        cap_h.clear()
+        cap_h.append(_extract_last_token(h_raw).detach().float().cpu())
+
+    handle = final_norm.register_forward_hook(_norm_post_hook)
+    was_training = model.training
+    model.eval()
+    out_vecs: List[np.ndarray] = []
+    try:
+        for prompt in prompts:
+            cap_h.clear()
+            enc = tokenizer([prompt], return_tensors="pt", truncation=True, max_length=max_length)
+            if hasattr(enc, "to"):
+                enc = enc.to(device_obj)
+            else:
+                enc = {k: (v.to(device_obj) if isinstance(v, torch.Tensor) else v) for k, v in enc.items()}
+            with torch.inference_mode():
+                _ = model(**enc)
+            if not cap_h:
+                raise RuntimeError("final_norm forward hook failed to capture normalized hidden state")
+            vec = cap_h[0].numpy().astype(np.float64)
+            vec /= max(1e-9, float(np.linalg.norm(vec)))
+            out_vecs.append(vec)
+    finally:
+        handle.remove()
+        if was_training:
+            model.train()
+    return out_vecs
+
+
+def compute_nullspace_rank1_direction(
+    model: torch.nn.Module,
+    tokenizer: Any,
+    fail_prompts: Sequence[str],
+    pass_prompts: Sequence[str],
+    beta: np.ndarray,
+    layer_idx: int,
+    head_idx: int,
+    device: Optional[str] = None,
+    max_length: int = 512,
+) -> Dict[str, Any]:
+    """Build a rank-1 W_O update direction projected orthogonal to all passing head activations."""
+    if not fail_prompts or not pass_prompts:
+        raise ValueError("fail_prompts and pass_prompts must both be non-empty")
+
+    comp = locate_transformer_components(model)
+    final_norm = comp["final_norm"]
+    spec = next((s for s in comp["layers"] if int(s["layer_idx"]) == int(layer_idx)), None)
+    if spec is None:
+        raise KeyError(f"Layer index {layer_idx} not found in localized layers")
+    num_heads = int(spec["num_heads"])
+    head_dim = int(spec["head_dim"])
+    if not (0 <= head_idx < num_heads):
+        raise ValueError(f"head_idx {head_idx} out of range [0, {num_heads})")
+
+    if device is None:
+        try:
+            device_obj = next(model.parameters()).device
+        except StopIteration:
+            device_obj = torch.device("cpu")
+    else:
+        device_obj = torch.device(device)
+
+    cap_x: List[torch.Tensor] = []
+    cap_o: List[torch.Tensor] = []
+
+    def _norm_pre_hook(_mod: Any, inputs: Tuple[Any, ...]) -> None:
+        cap_x.clear()
+        cap_x.append(_extract_last_token(inputs[0]).detach().float().cpu())
+
+    def _o_pre_hook(_mod: Any, inputs: Tuple[Any, ...]) -> None:
+        cap_o.clear()
+        cap_o.append(_extract_last_token(inputs[0]).detach().float().cpu())
+
+    h1 = final_norm.register_forward_pre_hook(_norm_pre_hook)
+    h2 = spec["o_proj"].register_forward_pre_hook(_o_pre_hook)
+    a_fail: List[np.ndarray] = []
+    a_pass: List[np.ndarray] = []
+    g_fail: List[np.ndarray] = []
+    c0, c1 = head_idx * head_dim, (head_idx + 1) * head_dim
+
+    was_training = model.training
+    model.eval()
+    try:
+        for grp, prompts in (("fail", fail_prompts), ("pass", pass_prompts)):
+            for prompt in prompts:
+                cap_x.clear()
+                cap_o.clear()
+                enc = tokenizer([prompt], return_tensors="pt", truncation=True, max_length=max_length)
+                if hasattr(enc, "to"):
+                    enc = enc.to(device_obj)
+                else:
+                    enc = {k: (v.to(device_obj) if isinstance(v, torch.Tensor) else v) for k, v in enc.items()}
+                with torch.inference_mode():
+                    _ = model(**enc)
+                a_slice = cap_o[0][c0:c1].numpy().astype(np.float64)
+                if grp == "fail":
+                    a_fail.append(a_slice)
+                    g_res = compute_tangent_gradient(beta, cap_x[0].clone(), final_norm)
+                    g_fail.append(g_res.cpu().numpy().astype(np.float64))
+                else:
+                    a_pass.append(a_slice)
+    finally:
+        h1.remove()
+        h2.remove()
+        if was_training:
+            model.train()
+
+    A_fail = np.stack(a_fail, axis=0)
+    A_pass = np.stack(a_pass, axis=0)
+    d_raw = np.mean(A_fail, axis=0) - np.mean(A_pass, axis=0)
+
+    _, s_vals, vt = np.linalg.svd(A_pass, full_matrices=False)
+    rank = int(np.sum(s_vals > (1e-6 * float(s_vals[0])))) if len(s_vals) and s_vals[0] > 0.0 else 0
+    if rank >= head_dim:
+        # Fallback to residual variance subspace when passing prompts span full head_dim
+        rank = max(0, head_dim - 1)
+    q_basis = vt[:rank]
+    d_orth = d_raw - q_basis.T @ (q_basis @ d_raw) if rank > 0 else d_raw.copy()
+    d_norm = float(np.linalg.norm(d_orth))
+    if d_norm < 1e-10:
+        d_orth = d_raw
+        d_norm = max(1e-9, float(np.linalg.norm(d_orth)))
+    v_head = d_orth / d_norm
+    if float(np.mean(A_fail @ v_head)) < 0.0:
+        v_head = -v_head
+
+    v_full = np.zeros(num_heads * head_dim, dtype=np.float32)
+    v_full[c0:c1] = v_head.astype(np.float32)
+
+    g_bar = np.mean(np.stack(g_fail, axis=0), axis=0)
+    u_hat = (g_bar / max(1e-9, float(np.linalg.norm(g_bar)))).astype(np.float32)
+
+    w_o = spec["o_proj"].weight.detach().float()
+    head_w = w_o[c0:c1, :] if spec["o_transposed"] else w_o[:, c0:c1]
+    head_fro = float(head_w.norm(p=2).item())
+
+    return {
+        "u": u_hat,
+        "v": v_full,
+        "o_param_name": str(spec["o_param_name"]),
+        "o_transposed": bool(spec["o_transposed"]),
+        "head_fro_norm": head_fro,
+        "pass_orth_leak": float(np.max(np.abs(A_pass @ v_head))),
+        "fail_proj": float(np.mean(A_fail @ v_head)),
+        "raw_proj_diff": float(np.linalg.norm(d_raw)),
+        "orth_ratio": float(d_norm / max(1e-9, float(np.linalg.norm(d_raw)))),
+        "pass_rank": int(rank),
+        "head_dim": int(head_dim),
+    }

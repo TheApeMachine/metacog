@@ -184,6 +184,41 @@ class WeightSpaceKernel:
         self._staged_deltas: Dict[str, Dict[str, np.ndarray]] = {}
         self._staged_stats: Dict[str, Any] = {}
         self._verified_gate: Optional[GateDecision] = None
+        self._load_store_commits()
+
+    @staticmethod
+    def _commit_seq(commit_id: str) -> int:
+        parts = commit_id.split("-")
+        if len(parts) >= 2 and parts[0] == "wsp":
+            try:
+                return int(parts[1])
+            except ValueError:
+                return 0
+        return 0
+
+    def _load_store_commits(self) -> None:
+        loaded: List[WeightCommitRecord] = []
+        for fname in sorted(os.listdir(self.store_dir)):
+            if not fname.endswith(".json"):
+                continue
+            fpath = os.path.join(self.store_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            with open(fpath, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            rec = WeightCommitRecord.from_dict(data)
+            npz_path = os.path.join(self.store_dir, f"{rec.commit_id}.npz")
+            if os.path.isfile(npz_path):
+                loaded.append(rec)
+        loaded.sort(key=lambda r: (self._commit_seq(r.commit_id), r.timestamp, r.commit_id))
+        for rec in loaded:
+            self.commits[rec.commit_id] = rec
+            if rec.commit_id not in self.commit_order:
+                self.commit_order.append(rec.commit_id)
+
+    def _next_commit_seq(self) -> int:
+        max_seq = max((self._commit_seq(cid) for cid in self.commits), default=0)
+        return max_seq + 1
 
     @property
     def has_staged(self) -> bool:
@@ -412,7 +447,7 @@ class WeightSpaceKernel:
         ):
             raise RuntimeError("Fail-closed commit refused: staged patch lacks an accepted CausalCommitGate decision.")
 
-        commit_id = f"wsp-{len(self.commits) + 1:04d}-{p_hash[:8]}"
+        commit_id = f"wsp-{self._next_commit_seq():04d}-{p_hash[:8]}"
         rec = WeightCommitRecord(
             commit_id=commit_id,
             parent_commit_id=self.active_commit_id,
@@ -594,7 +629,7 @@ class CausalCommitGate:
         if not reg_ok:
             accepted = False
             reason = (
-                f"Rejected: held-out regression dropped "
+                f"Rejected: passing-control regression dropped "
                 f"({reg_before:.3f} -> {reg_after:.3f}, max_drop={max_regression_drop:.3f})"
             )
         elif fail_gain < float(min_fail_gain) - 1e-12:

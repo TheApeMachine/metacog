@@ -151,6 +151,7 @@ class DualHiddenErrorRLS:
         self.active_commit_id: str = "base"
         self.commit_ids: List[str] = []
         self.commit_weights: List[float] = []
+        self.modalities: List[Optional[str]] = []
 
     @property
     def ready(self) -> bool:
@@ -234,7 +235,14 @@ class DualHiddenErrorRLS:
         self.eff_dof = float(np.sum(w))
         self.noise_var = (1.0 + float(np.sum(w * resid * resid))) / (2.0 + self.eff_dof)
 
-    def observe(self, h_unit: np.ndarray, y_err: float, update_mean: bool = True, commit_id: Optional[str] = None) -> float:
+    def observe(
+        self,
+        h_unit: np.ndarray,
+        y_err: float,
+        update_mean: bool = True,
+        commit_id: Optional[str] = None,
+        modality: Optional[str] = None,
+    ) -> float:
         h = np.asarray(h_unit, dtype=np.float64)
         if h.ndim != 1 or not np.all(np.isfinite(h)) or not math.isfinite(y_err):
             raise ValueError("DualHiddenErrorRLS: invalid observation")
@@ -242,6 +250,8 @@ class DualHiddenErrorRLS:
             self.active_commit_id = "base"
             self.commit_ids = ["base"] * len(self.y_buf)
             self.commit_weights = [1.0] * len(self.y_buf)
+        if not hasattr(self, "modalities"):
+            self.modalities = [None] * len(self.y_buf)
         pred_before = self.predict(h)
         innovation = float(y_err) - (pred_before.value if pred_before.ready else 0.0)
         if update_mean or self.h_mean is None:
@@ -253,11 +263,13 @@ class DualHiddenErrorRLS:
         self.y_buf.append(float(y_err))
         self.commit_ids.append(commit_id or getattr(self, "active_commit_id", "base"))
         self.commit_weights.append(1.0)
+        self.modalities.append(modality)
         if len(self.y_buf) > self.max_window:
             self.h_buf.pop(0)
             self.y_buf.pop(0)
             self.commit_ids.pop(0)
             self.commit_weights.pop(0)
+            self.modalities.pop(0)
         self.n_pos = sum(1 for v in self.y_buf if v > 0.0)
         self.n_neg = sum(1 for v in self.y_buf if v < 0.0)
         if len(self.y_buf) >= 2:
@@ -273,23 +285,28 @@ class DualHiddenErrorRLS:
         if not hasattr(self, "commit_ids"):
             self.commit_ids = ["base"] * len(self.y_buf)
             self.commit_weights = [1.0] * len(self.y_buf)
+        if not hasattr(self, "modalities"):
+            self.modalities = [None] * len(self.y_buf)
         self.active_commit_id = new_commit_id
         g = float(np.clip(gamma_shock, 1e-4, 1.0))
         kept_h: List[np.ndarray] = []
         kept_y: List[float] = []
         kept_c: List[str] = []
         kept_w: List[float] = []
-        for h_i, y_i, c_i, w_i in zip(self.h_buf, self.y_buf, self.commit_ids, self.commit_weights):
+        kept_m: List[Optional[str]] = []
+        for h_i, y_i, c_i, w_i, m_i in zip(self.h_buf, self.y_buf, self.commit_ids, self.commit_weights, self.modalities):
             nw = float(w_i) * g
             if nw >= 1e-4:
                 kept_h.append(h_i)
                 kept_y.append(y_i)
                 kept_c.append(c_i)
                 kept_w.append(nw)
+                kept_m.append(m_i)
         self.h_buf = kept_h
         self.y_buf = kept_y
         self.commit_ids = kept_c
         self.commit_weights = kept_w
+        self.modalities = kept_m
         self.n_pos = sum(1 for v in self.y_buf if v > 0.0)
         self.n_neg = sum(1 for v in self.y_buf if v < 0.0)
         if len(self.y_buf) >= 2 and self.h_mean is not None:

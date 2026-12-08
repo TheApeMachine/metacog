@@ -3,7 +3,7 @@
   "hidden_dim": 4096,
   "num_layers": 32,
   "total_heads": 1024,
-  "timestamp": "2026-12-08T08:26:32.495654+00:00",
+  "timestamp": "2026-12-08T09:09:47.459670+00:00",
   "localization": {
     "math": {
       "n_fail": 18,
@@ -413,10 +413,23 @@
   "mcp_gate_sweep": {
     "n_train_fail_math": 18,
     "n_train_reg_math": 6,
-    "n_candidates": 8,
+    "n_candidates": 14,
     "n_accepted": 0,
     "n_rejected_regression": 0,
-    "n_rejected_no_gain": 8,
+    "n_rejected_no_gain": 14,
+    "scalar": {
+      "n_candidates": 8,
+      "n_accepted": 0,
+      "n_rejected_regression": 0,
+      "n_rejected_no_gain": 8
+    },
+    "nullspace_rank1": {
+      "n_candidates": 6,
+      "n_accepted": 0,
+      "n_rejected_regression": 0,
+      "n_rejected_no_gain": 6,
+      "max_pass_orth_leak": 5.995204332975845e-15
+    },
     "committed": false,
     "commit_id": "base",
     "best_candidate_name": null,
@@ -432,6 +445,7 @@
     "candidates": [
       {
         "name": "head_r1_L29.H6_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -441,6 +455,7 @@
       },
       {
         "name": "head_r1_L29.H6_s0.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -450,6 +465,7 @@
       },
       {
         "name": "head_r1_L29.H6_s1.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -459,6 +475,7 @@
       },
       {
         "name": "head_r2_L30.H15_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -468,6 +485,7 @@
       },
       {
         "name": "head_r2_L30.H15_s0.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -477,6 +495,7 @@
       },
       {
         "name": "head_r2_L30.H15_s1.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -486,6 +505,7 @@
       },
       {
         "name": "top4_mlp_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -495,6 +515,67 @@
       },
       {
         "name": "top4_mlp_s1.5",
+        "family": "scalar",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r1_L29.H6_a0.15",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r1_L29.H6_a0.35",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r1_L29.H6_a0.6",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L30.H15_a0.15",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L30.H15_a0.35",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L30.H15_a0.6",
+        "family": "nullspace_rank1",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,

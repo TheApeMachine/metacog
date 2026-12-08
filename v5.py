@@ -30,6 +30,8 @@ import sys
 import time
 from typing import List, Optional, Tuple
 
+import numpy as np
+
 from action import ActionType, ACTION_SPECS
 from agent import ActiveInferenceAgent, run_fixed_policy_episode
 from backends import SimulatedTrapLLM, TransformersLLMBackend
@@ -275,10 +277,41 @@ def run_hf_single(args: argparse.Namespace) -> None:
         backend.close()
 
 
-def _grade_and_apply(agent: ActiveInferenceAgent, reward: float, tag: str, reason: str, ui: Ansi) -> bool:
-    if agent.apply_delayed_feedback(reward) is None:
+def _grade_and_apply(
+    agent: ActiveInferenceAgent,
+    reward: float,
+    tag: str,
+    reason: str,
+    ui: Ansi,
+    wsp_orch: Optional[WakeSleepOrchestrator] = None,
+    backend: Optional[TransformersLLMBackend] = None,
+) -> bool:
+    pend = agent.apply_delayed_feedback(reward)
+    if pend is None:
         print(ui.dim("  [No pending turn to grade]"))
         return False
+    if wsp_orch is not None and pend.episode_records:
+        r0 = pend.episode_records[0]
+        w_0 = np.concatenate([r0[0], r0[1]])
+        chi_0 = float(r0[7])
+        ent_0 = float(pend.traces[0].llm_entropy) if pend.traces else 0.0
+        step0_draft = pend.traces[0].text if pend.traces else ""
+        h0_unit = pend.probe_observations[0][0] if pend.probe_observations else None
+        modality = getattr(pend, "modality", "general")
+        if modality == "general" and backend is not None and hasattr(backend, "_infer_task_kind"):
+            modality = str(backend._infer_task_kind(pend.user_prompt, chat_mode=True))
+        wsp_orch.record_wake_episode(
+            prompt=pend.user_prompt,
+            modality=modality,
+            step0_draft=step0_draft,
+            final_draft=pend.final_answer,
+            solved=(reward > 0.0),
+            w_0=w_0,
+            chi_0=chi_0,
+            ent_0=ent_0,
+            traces=pend.traces,
+            h0_unit=h0_unit,
+        )
     r_col = ui.green(f"{reward:+.2f}") if reward >= 0 else ui.red(f"{reward:+.2f}")
     print(f"  {ui.dim('↳ Learned from prev turn:')} r={r_col} {ui.magenta(f'[{tag}]')} {ui.dim(reason)} {ui.dim(f'(episodes={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})')}")
     return True
@@ -392,15 +425,15 @@ def run_hf_chat(args: argparse.Namespace) -> None:
                     print(ui.dim(f"  [Delayed JEV+user learning: {'ON' if learn_in_chat else 'OFF'}]"))
                     continue
                 if cmd == "/good":
-                    learned_any = _grade_and_apply(agent, +1.0, "EXPLICIT_GOOD", "user marked turn good", ui) or learned_any
+                    learned_any = _grade_and_apply(agent, +1.0, "EXPLICIT_GOOD", "user marked turn good", ui, wsp_orch=wsp_orch, backend=backend) or learned_any
                     continue
                 if cmd == "/bad":
-                    learned_any = _grade_and_apply(agent, -1.0, "EXPLICIT_BAD", "user marked turn bad", ui) or learned_any
+                    learned_any = _grade_and_apply(agent, -1.0, "EXPLICIT_BAD", "user marked turn bad", ui, wsp_orch=wsp_orch, backend=backend) or learned_any
                     continue
                 if cmd == "/rate":
                     try:
                         val = float(arg)
-                        learned_any = _grade_and_apply(agent, val, "EXPLICIT_RATE", f"user rated {val:+.2f}", ui) or learned_any
+                        learned_any = _grade_and_apply(agent, val, "EXPLICIT_RATE", f"user rated {val:+.2f}", ui, wsp_orch=wsp_orch, backend=backend) or learned_any
                     except ValueError:
                         print(ui.yellow("  Usage: /rate <float in [-1.0, 1.0]>"))
                     continue
@@ -483,7 +516,7 @@ def run_hf_chat(args: argparse.Namespace) -> None:
                         # always learn from the final 12-D JEV score so RLS & Pearl SCM warm up continuously.
                         reward, lbl, reason = 0.75 * jev_r, "JEV_12D", f"12D composite={pend.last_jev_score:.2f} (user continued)"
                 if reward is not None:
-                    learned_any = _grade_and_apply(agent, reward, lbl, reason, ui) or learned_any
+                    learned_any = _grade_and_apply(agent, reward, lbl, reason, ui, wsp_orch=wsp_orch, backend=backend) or learned_any
                 else:
                     agent.pending_episode = None
                     print(ui.dim(f"  ↳ Skipped learning prev turn [{lbl}]: {reason}"))
@@ -537,9 +570,9 @@ def run_hf_chat(args: argparse.Namespace) -> None:
             pend = agent.pending_episode
             if pend.last_jev_score is not None:
                 jev_r = 2.0 * pend.last_jev_score - 1.0
-                learned_any = _grade_and_apply(agent, 0.60 * jev_r, "JEV_12D_EXIT", f"flushed pending turn on exit (12D={pend.last_jev_score:.2f})", ui) or learned_any
+                learned_any = _grade_and_apply(agent, 0.60 * jev_r, "JEV_12D_EXIT", f"flushed pending turn on exit (12D={pend.last_jev_score:.2f})", ui, wsp_orch=wsp_orch, backend=backend) or learned_any
             elif pend.hit_token_limit:
-                learned_any = _grade_and_apply(agent, -0.75, "TRUNCATED_EXIT", "flushed truncated turn on exit", ui) or learned_any
+                learned_any = _grade_and_apply(agent, -0.75, "TRUNCATED_EXIT", "flushed truncated turn on exit", ui, wsp_orch=wsp_orch, backend=backend) or learned_any
 
         if args.save and (learn_in_chat or learned_any):
             backend.sync_to_agent(agent)

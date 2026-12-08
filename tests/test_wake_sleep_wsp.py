@@ -12,12 +12,12 @@ import torch
 import torch.nn as nn
 
 from action import ActionType, ALL_ACTIONS, encode_action_vec
-from agent import ActiveInferenceAgent, StepTrace
+from agent import ActiveInferenceAgent, FailureDossierEntry, PendingEpisode, StepTrace
 from causal import CounterfactualEstimator, PearlCausalEngine
 from rls import ActionRLS, DualHiddenErrorRLS, RLS
 from wake_sleep import WakeSleepOrchestrator
 from wsp_kernel import CausalCommitGate, WeightOp, WeightPatchSpec, WeightSpaceKernel
-from wsp_localize import compute_tangent_gradient, fit_cluster_probe, localize_beta_attribution
+from wsp_localize import compute_nullspace_rank1_direction, compute_tangent_gradient, fit_cluster_probe, localize_beta_attribution
 from wsp_mcp import DEFAULT_WSP_TOOLS, WSPMCPServer, WSPMCPTool
 
 
@@ -676,6 +676,236 @@ class TestWakeSleepWSP(unittest.TestCase):
             self.assertEqual(agent.weight_commit_id, res["commit_id"])
             # Under repaired weights all fail_tasks solve -> recalibrate yields 4 negative labels (0+) cleanly
             self.assertEqual(agent.hidden_probe.n_neg, 4)
+
+    def test_6_kernel_reloads_persisted_commits_and_avoids_id_collision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model = TinyCausalLM()
+            tok = DummyTokenizer()
+            fail_tasks = [MiniTask("f1", "fail 1", "fail"), MiniTask("f2", "fail 2", "fail")]
+            reg_tasks = [MiniTask("r1", "reg 1", "reg")]
+            k1 = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=0.05, max_rel_norm=1.1)
+            gate1 = CausalCommitGate()
+            spec1 = WeightPatchSpec(
+                description="commit 1",
+                ops=[WeightOp(op="scale_head", param_name="model.layers.1.self_attn.o_proj.weight", head_idx=2, num_heads=4, head_dim=8, scale=0.0)],
+                max_param_frac=0.05,
+                max_rel_norm=1.0,
+            )
+            k1.stage_patch(spec1)
+            dec1 = gate1.evaluate_staged_patch(k1, lambda t: _eval_tiny_task(model, tok, t), fail_tasks, reg_tasks, require_improvement=False)
+            self.assertTrue(dec1.accepted)
+            rec1 = k1.commit_staged()
+            self.assertTrue(rec1.commit_id.startswith("wsp-0001-"))
+
+            # Simulate restart with fresh model and fresh kernel pointing at the same store_dir
+            model2 = TinyCausalLM()
+            k2 = WeightSpaceKernel(model2, store_dir=tmpdir, max_param_frac=0.05, max_rel_norm=1.1)
+            self.assertIn(rec1.commit_id, k2.commits)
+            self.assertEqual(k2.commit_order, ["base", rec1.commit_id])
+            self.assertEqual(k2._next_commit_seq(), 2)
+            k2.checkout(rec1.commit_id)
+            self.assertTrue(torch.all(model2.model.layers[1].self_attn.o_proj.weight[:, 16:24] == 0.0))
+
+            # Next commit uses wsp-0002-... rather than colliding with wsp-0001-...
+            spec2 = WeightPatchSpec(
+                description="commit 2",
+                ops=[WeightOp(op="scale_mlp_neuron", param_name="model.layers.1.mlp.down_proj.weight", neuron_indices=[7], scale=0.0)],
+                max_param_frac=0.05,
+                max_rel_norm=1.0,
+            )
+            k2.stage_patch(spec2)
+            dec2 = CausalCommitGate().evaluate_staged_patch(k2, lambda t: _eval_tiny_task(model2, tok, t), fail_tasks, reg_tasks, require_improvement=False)
+            self.assertTrue(dec2.accepted)
+            rec2 = k2.commit_staged()
+            self.assertTrue(rec2.commit_id.startswith("wsp-0002-"))
+            self.assertEqual(rec2.parent_commit_id, rec1.commit_id)
+            self.assertTrue(os.path.isfile(os.path.join(tmpdir, f"{rec1.commit_id}.json")))
+            self.assertTrue(os.path.isfile(os.path.join(tmpdir, f"{rec2.commit_id}.json")))
+
+    def test_7_localize_pending_dossiers_filters_modality(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model = TinyCausalLM()
+            tok = DummyTokenizer()
+            backend = TinyBackend(model, tok)
+            agent = ActiveInferenceAgent(obs_dim=23, max_steps=4, use_hidden_probe=True, seed=19)
+            kernel = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=0.05, max_rel_norm=1.1)
+
+            # Populate hidden_probe ONLY with passing vectors labeled as "code"
+            rng = np.random.default_rng(7)
+            for _ in range(4):
+                v = rng.normal(size=32)
+                v[4] += 5.0
+                v /= np.linalg.norm(v)
+                agent.hidden_probe.observe(v, -1.0, update_mean=True, commit_id="base", modality="code")
+
+            # Add two "math" failing dossiers (should NOT mix "code" pass vectors into math cluster probe!)
+            fail_prompts = ["fail math 1", "fail math 2"]
+            for idx, pr in enumerate(fail_prompts):
+                o = backend.reset_episode(pr)
+                agent.failure_dossiers.append(FailureDossierEntry(
+                    dossier_id=f"dos-m-{idx}", timestamp="2026-12-08T00:00:00Z", weight_commit_id="base",
+                    prompt=pr, modality="math", step0_draft="FAILED_DRAFT", final_draft="FAILED_DRAFT",
+                    solved=False, chi_0=0.8, ent_0=0.1, max_rep_ratio=0.85, verifier_blind_warning=False,
+                    prompt_do_estimates={"CHALLENGE": -0.4}, causal_substrate_defect=True,
+                    h0_unit=o.meta["hidden_state"].tolist(), trajectory=["STOP"],
+                ))
+
+            orch = WakeSleepOrchestrator(
+                agent, backend, kernel, gate=CausalCommitGate(),
+                pass_prompts=["pass math 1", "pass math 2"],
+            )
+            rep = orch.localize_pending_dossiers(pass_prompts=["pass math 1", "pass math 2"], modality="math")
+            # True defect head L1.H2 must win cleanly from math-only extracted pass vectors
+            self.assertEqual((rep.top_heads[0].layer_idx, rep.top_heads[0].index), (1, 2))
+
+    def test_8_run_sleep_cycle_single_recalibration_and_telemetry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model = TinyCausalLM()
+            tok = DummyTokenizer()
+            backend = TinyBackend(model, tok)
+            agent = ActiveInferenceAgent(obs_dim=23, max_steps=4, use_hidden_probe=True, seed=21)
+            kernel = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=0.05, max_rel_norm=1.1)
+            fail_tasks = [MiniTask("f1", "fail 1", "fail"), MiniTask("f2", "fail 2", "fail")]
+            reg_tasks = [MiniTask("r1", "reg 1", "reg")]
+            recal_tasks = [MiniTask("p1", "pass 1", "pass"), MiniTask("p2", "pass 2", "pass")]
+            for t in fail_tasks:
+                o = backend.reset_episode(t.prompt)
+                agent.hidden_probe.observe(o.meta["hidden_state"], 1.0, update_mean=True, commit_id="base", modality="math")
+                agent.failure_dossiers.append(FailureDossierEntry(
+                    dossier_id=f"dos-{t.name}", timestamp="2026-12-08T00:00:00Z", weight_commit_id="base",
+                    prompt=t.prompt, modality="math", step0_draft="FAILED_DRAFT", final_draft="FAILED_DRAFT",
+                    solved=False, chi_0=0.8, ent_0=0.1, max_rep_ratio=0.85, verifier_blind_warning=False,
+                    prompt_do_estimates={"CHALLENGE": -0.4}, causal_substrate_defect=True,
+                    h0_unit=o.meta["hidden_state"].tolist(), trajectory=["STOP"],
+                ))
+            for t in recal_tasks:
+                o = backend.reset_episode(t.prompt)
+                agent.hidden_probe.observe(o.meta["hidden_state"], -1.0, update_mean=True, commit_id="base", modality="math")
+
+            orch = WakeSleepOrchestrator(
+                agent, backend, kernel, gate=CausalCommitGate(),
+                eval_fn=lambda t: _eval_tiny_task(model, tok, t),
+                failure_tasks=fail_tasks, regression_tasks=reg_tasks,
+                recalibration_tasks=recal_tasks, pass_prompts=["pass 1", "pass 2"],
+            )
+            calls = {"count": 0}
+            orig_recal = orch.recalibrate_after_commit
+
+            def tracked_recal(tasks=None):
+                calls["count"] += 1
+                return orig_recal(tasks)
+
+            orch.recalibrate_after_commit = tracked_recal  # type: ignore[method-assign]
+
+            def proposer(rep, dossiers, kern):
+                h0 = rep.top_heads[0]
+                m0 = rep.top_mlps[0]
+                return WeightPatchSpec(
+                    description="single recal check",
+                    ops=[
+                        WeightOp(op="scale_head", param_name=h0.param_name, head_idx=h0.index, num_heads=4, head_dim=8, scale=0.0),
+                        WeightOp(op="scale_mlp_neuron", param_name=m0.param_name, neuron_indices=[m0.index], scale=0.0),
+                    ],
+                    max_param_frac=0.05,
+                    max_rel_norm=1.0,
+                )
+
+            res = orch.run_sleep_cycle(proposer)
+            self.assertTrue(res["accepted"])
+            self.assertEqual(calls["count"], 1)
+            self.assertEqual(res["recalibration"]["recalibrated"], 2)
+
+    def test_9_v5_grade_and_apply_emits_wake_dossier(self) -> None:
+        from ui import Ansi
+        from v5 import _grade_and_apply
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model = TinyCausalLM()
+            tok = DummyTokenizer()
+            backend = TinyBackend(model, tok)
+            agent = ActiveInferenceAgent(obs_dim=23, max_steps=4, use_hidden_probe=True, seed=29)
+            kernel = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=0.05, max_rel_norm=1.1)
+            orch = WakeSleepOrchestrator(agent, backend, kernel)
+
+            obs0 = np.zeros(23, dtype=np.float64)
+            z0 = np.zeros(agent.arch[-1], dtype=np.float64)
+            c0 = np.zeros(12, dtype=np.float64)
+            h_unit = np.eye(1, 32, 0, dtype=np.float64)[0]
+            trace0 = StepTrace(
+                step=0,
+                action=ActionType.CHALLENGE,
+                propensity=0.25,
+                temperature=0.35,
+                llm_entropy=0.42,
+                llm_surprisal=0.2,
+                rep_ratio=0.85,
+                draft_status=-1.0,
+                recon_err=0.3,
+                temporal_err=0.1,
+                gen_energy=0.1,
+                delta_e=0.0,
+                rls_val=0.0,
+                rls_scale=0.1,
+                ig_theta=0.0,
+                ig_state=0.0,
+                realized_ds=0.0,
+                alpha=0.04,
+                do_exp=-0.2,
+                story="DEFER",
+                scm_ready=True,
+                cf_hint="",
+                text="FAILED_DRAFT",
+                post_rep_ratio=0.85,
+                post_verifier_signal=0.0,
+            )
+            agent.pending_episode = PendingEpisode(
+                user_prompt="fail trap prompt",
+                final_answer="FAILED_DRAFT",
+                hit_token_limit=False,
+                final_draft_status=-1.0,
+                obs_0=obs0,
+                step_transitions=[(obs0, 2, encode_action_vec(ActionType.CHALLENGE), 0.1, True)],
+                episode_records=[(z0, c0, ActionType.CHALLENGE, 0.25, 0.1, -1.0, 0.35, 0.8)],
+                traces=[trace0],
+                final_action_cost=0.05,
+                last_jev_score=None,
+                probe_observations=[(h_unit, 1.0)],
+                modality="math",
+            )
+            ok = _grade_and_apply(agent, -1.0, "EXPLICIT_BAD", "unit test failure", Ansi(False), wsp_orch=orch, backend=backend)
+            self.assertTrue(ok)
+            self.assertEqual(len(agent.failure_dossiers), 1)
+            self.assertEqual(agent.failure_dossiers[0].modality, "math")
+            self.assertAlmostEqual(agent.failure_dossiers[0].max_rep_ratio, 0.85, places=6)
+
+    def test_10_nullspace_rank1_direction_exact_pass_orthogonality(self) -> None:
+        model = TinyCausalLM()
+        tok = DummyTokenizer()
+        backend = TinyBackend(model, tok)
+        fail_prompts = ["fail 1", "fail 2", "fail 3"]
+        pass_prompts = ["pass 1", "pass 2", "pass 3", "reg 1"]
+        h_fail = [backend.reset_episode(p).meta["hidden_state"] for p in fail_prompts]
+        h_pass = [backend.reset_episode(p).meta["hidden_state"] for p in pass_prompts[:3]]
+        beta, _, _ = fit_cluster_probe(h_fail, h_pass)
+
+        d_info = compute_nullspace_rank1_direction(
+            model, tok, fail_prompts, pass_prompts, beta, layer_idx=1, head_idx=2, device="cpu"
+        )
+        self.assertLess(d_info["pass_orth_leak"], 1e-5)
+        self.assertGreater(d_info["fail_proj"], 0.0)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            kernel = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=0.50, max_rel_norm=2.0)
+            eta = -0.5 * d_info["head_fro_norm"]
+            u, v = (d_info["v"], d_info["u"]) if d_info["o_transposed"] else (d_info["u"], d_info["v"])
+            spec = WeightPatchSpec(
+                description="nullspace rank1 test",
+                ops=[WeightOp(op="rank1_update", param_name=d_info["o_param_name"], u=u.tolist(), v=v.tolist(), eta=eta)],
+                max_param_frac=0.50,
+                max_rel_norm=2.0,
+            )
+            stats = kernel.stage_patch(spec)
+            self.assertGreater(stats["modified_params"], 0)
+            kernel.rollback_staged()
 
 
 if __name__ == "__main__":

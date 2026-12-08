@@ -2,10 +2,10 @@
 """
 Rigorous Live Open-Weight LLM Benchmark for Metacog (Exp 6a & Exp 6b).
 
-Evaluates a frozen trained Metacog controller on 60 completely held-out,
-non-memorized reasoning and coding tasks (34 deceptive/edge-case traps +
-26 easy controls), strictly disjoint from 36 training tasks (20 traps +
-16 easy). Executes all Python verification inside a fail-closed Docker sandbox.
+Evaluates a frozen trained Metacog controller on 68 completely held-out,
+non-memorized reasoning and coding tasks (42 deceptive/edge-case traps +
+26 easy controls: 38 math + 30 hard code), strictly disjoint from 44 training tasks (24 traps +
+20 easy: 24 math + 20 code). Executes all Python verification inside a fail-closed Docker sandbox.
 """
 
 from __future__ import annotations

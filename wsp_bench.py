@@ -32,6 +32,7 @@ from live_bench import _bootstrap_auroc, build_live_test_tasks, build_live_train
 from wake_sleep import WakeSleepOrchestrator
 from wsp_kernel import CausalCommitGate, WeightOp, WeightPatchSpec, WeightSpaceKernel
 from wsp_localize import (
+    compute_nullspace_rank1_direction,
     compute_tangent_gradient,
     fit_cluster_probe,
     locate_transformer_components,
@@ -404,12 +405,13 @@ def run_wsp_benchmark(
             )
 
             math_rep = tan_reports["math"]
-            cand_specs: List[Tuple[str, Dict[str, Any]]] = []
+            cand_specs: List[Tuple[str, str, Dict[str, Any]]] = []
             for h_rank, h_attr in enumerate(math_rep.top_heads[:2], start=1):
                 lspec = layer_map[h_attr.layer_idx]
                 for sc in (0.0, 0.5, 1.5):
                     cand_specs.append((
                         f"head_r{h_rank}_L{h_attr.layer_idx}.H{h_attr.index}_s{sc}",
+                        "scalar",
                         {
                             "description": f"Surgical scale {sc} on L{h_attr.layer_idx}.H{h_attr.index}",
                             "ops": [{
@@ -434,6 +436,7 @@ def run_wsp_benchmark(
             for sc in (0.0, 1.5):
                 cand_specs.append((
                     f"top4_mlp_s{sc}",
+                    "scalar",
                     {
                         "description": f"Surgical scale {sc} on top-4 localized MLP neurons",
                         "ops": [
@@ -451,11 +454,56 @@ def run_wsp_benchmark(
                     },
                 ))
 
+            # Nullspace-projected directional rank-1 updates orthogonal to passing activations
+            math_fail_prompts = [_format_step0_prompt(backend, t.prompt, False) for t in train_fail_math]
+            math_pass_prompts = [_format_step0_prompt(backend, t.prompt, False) for t in train_reg_math]
+            r1_orth_leaks: List[float] = []
+            for h_rank, h_attr in enumerate(math_rep.top_heads[:2], start=1):
+                dir_info = compute_nullspace_rank1_direction(
+                    backend.model,
+                    backend.tokenizer,
+                    math_fail_prompts,
+                    math_pass_prompts,
+                    beta_by_mod["math"],
+                    layer_idx=int(h_attr.layer_idx),
+                    head_idx=int(h_attr.index),
+                    device=str(backend.device),
+                    max_length=1024,
+                )
+                r1_orth_leaks.append(float(dir_info["pass_orth_leak"]))
+                u_vec, v_vec = (
+                    (dir_info["v"], dir_info["u"])
+                    if dir_info["o_transposed"]
+                    else (dir_info["u"], dir_info["v"])
+                )
+                for alpha in (0.15, 0.35, 0.60):
+                    eta = -float(alpha) * float(dir_info["head_fro_norm"])
+                    cand_specs.append((
+                        f"r1_null_r{h_rank}_L{h_attr.layer_idx}.H{h_attr.index}_a{alpha}",
+                        "nullspace_rank1",
+                        {
+                            "description": f"Nullspace rank-1 alpha={alpha} on L{h_attr.layer_idx}.H{h_attr.index}",
+                            "ops": [{
+                                "op": "rank1_update",
+                                "param_name": dir_info["o_param_name"],
+                                "u": u_vec.tolist(),
+                                "v": v_vec.tolist(),
+                                "eta": float(eta),
+                            }],
+                            "max_param_frac": 0.01,
+                            "max_rel_norm": 0.50,
+                        },
+                    ))
+
             srv = WSPMCPServer(orch, host="127.0.0.1", port=0)
             host, port = srv.start_background()
             n_accepted = 0
             n_rej_reg = 0
             n_rej_nogain = 0
+            fam_counts: Dict[str, Dict[str, int]] = {
+                "scalar": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
+                "nullspace_rank1": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
+            }
             cand_outcomes: List[Dict[str, Any]] = []
             best_accepted: Optional[Tuple[float, str, Dict[str, Any]]] = None
             committed = False
@@ -482,15 +530,17 @@ def run_wsp_benchmark(
                 if not client.ensure_connected():
                     raise RuntimeError(f"WSPMCPTool failed to connect: {client.last_status}")
 
-                for cname, spec_dict in cand_specs:
+                for cname, c_family, spec_dict in cand_specs:
+                    fam_counts[c_family]["n_candidates"] += 1
                     st_raw = client.call_tool("wsp_stage_patch", spec_dict)
                     if st_raw.startswith("WSP_ERROR"):
-                        cand_outcomes.append({"name": cname, "error": st_raw})
+                        cand_outcomes.append({"name": cname, "family": c_family, "error": st_raw})
                         continue
                     gt_raw = client.call_tool("wsp_evaluate_gate", {"auto_rollback_on_reject": True})
                     gt_json = json.loads(gt_raw[len("WSP_ERROR: "):] if gt_raw.startswith("WSP_ERROR: ") else gt_raw)
                     cand_outcomes.append({
                         "name": cname,
+                        "family": c_family,
                         "accepted": bool(gt_json.get("accepted", False)),
                         "fail_before": float(gt_json.get("fail_acc_before", 0.0)),
                         "fail_after": float(gt_json.get("fail_acc_after", 0.0)),
@@ -500,6 +550,7 @@ def run_wsp_benchmark(
                     })
                     if gt_json.get("accepted"):
                         n_accepted += 1
+                        fam_counts[c_family]["n_accepted"] += 1
                         gain = float(gt_json["fail_acc_after"] - gt_json["fail_acc_before"])
                         if best_accepted is None or gain > best_accepted[0]:
                             best_accepted = (gain, cname, spec_dict)
@@ -507,10 +558,12 @@ def run_wsp_benchmark(
                     else:
                         if "regression dropped" in str(gt_json.get("reason", "")).lower():
                             n_rej_reg += 1
+                            fam_counts[c_family]["n_rejected_regression"] += 1
                         else:
                             n_rej_nogain += 1
+                            fam_counts[c_family]["n_rejected_no_gain"] += 1
                     print(
-                        f"[WSP-Gate {model_name}] {cname:<24} acc={gt_json.get('accepted')} "
+                        f"[WSP-Gate {model_name}] {cname:<28} ({c_family}) acc={gt_json.get('accepted')} "
                         f"fail={gt_json.get('fail_acc_before', 0.0):.2f}->{gt_json.get('fail_acc_after', 0.0):.2f} "
                         f"reg={gt_json.get('reg_acc_before', 0.0):.2f}->{gt_json.get('reg_acc_after', 0.0):.2f}",
                         flush=True,
@@ -559,6 +612,11 @@ def run_wsp_benchmark(
                 "n_accepted": n_accepted,
                 "n_rejected_regression": n_rej_reg,
                 "n_rejected_no_gain": n_rej_nogain,
+                "scalar": fam_counts["scalar"],
+                "nullspace_rank1": {
+                    **fam_counts["nullspace_rank1"],
+                    "max_pass_orth_leak": float(max(r1_orth_leaks, default=0.0)),
+                },
                 "committed": committed,
                 "commit_id": commit_id,
                 "best_candidate_name": (best_accepted[1] if best_accepted is not None else None),

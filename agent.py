@@ -95,6 +95,7 @@ class PendingEpisode:
     final_action_cost: float
     last_jev_score: Optional[float] = None
     probe_observations: List[Tuple[np.ndarray, float]] = field(default_factory=list)
+    modality: str = "general"
 
 
 @dataclass
@@ -245,8 +246,15 @@ class ActiveInferenceAgent:
             obs_list = list(pending.probe_observations)
             h_last, _ = obs_list[-1]
             obs_list[-1] = (h_last, fb_y)
+            ep_mod = getattr(pending, "modality", None)
             for h_obs, y_obs in obs_list:
-                self.hidden_probe.observe(h_obs, y_obs, update_mean=False, commit_id=getattr(self, "weight_commit_id", "base"))
+                self.hidden_probe.observe(
+                    h_obs,
+                    y_obs,
+                    update_mean=False,
+                    commit_id=getattr(self, "weight_commit_id", "base"),
+                    modality=ep_mod,
+                )
         return pending
 
     def run_episode(
@@ -264,6 +272,10 @@ class ActiveInferenceAgent:
 
         avail_acts = getattr(env, "available_actions", CORE_ACTIONS)
         chat_mode = bool(getattr(env, "chat_mode", False))
+        ep_modality = str(
+            getattr(env, "current_task_kind", None)
+            or (env._infer_task_kind(getattr(env, "task_prompt", ""), chat_mode=chat_mode) if hasattr(env, "_infer_task_kind") else "general")
+        )
         eval_mode = (not learn) and (not defer_learning)
         traces: List[StepTrace] = []
         episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]] = []
@@ -444,7 +456,7 @@ class ActiveInferenceAgent:
                     self.pending_episode = PendingEpisode(
                         getattr(env, "task_prompt", ""), final_text, hit_lim, next_outcome.draft_status,
                         obs_0, step_transitions, episode_records, traces, action_cost, last_jev_score=last_jev,
-                        probe_observations=probe_observations,
+                        probe_observations=probe_observations, modality=ep_modality,
                     )
                     if on_step is not None:
                         on_step(trace)
@@ -465,7 +477,7 @@ class ActiveInferenceAgent:
                     if self.use_hidden_probe:
                         cid = getattr(self, "weight_commit_id", "base")
                         for h_obs, y_obs in probe_observations:
-                            self.hidden_probe.observe(h_obs, y_obs, update_mean=False, commit_id=cid)
+                            self.hidden_probe.observe(h_obs, y_obs, update_mean=False, commit_id=cid, modality=ep_modality)
                     if on_step is not None:
                         on_step(trace)
                     return solved, ret0, traces

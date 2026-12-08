@@ -2,5 +2,5 @@ idx label auc sd
 1 Unflushed 85.01 10.18
 2 Disc(0.20) 96.06 4.70
 3 Flush+Recal 100.00 0.00
-4 Naive-Loc 100.00 0.00
+4 Naive-Loc 0.00 0.00
 5 Tan-Loc 100.00 0.00

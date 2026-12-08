@@ -1,28 +1,28 @@
 \begin{table*}[t]
 \centering
-\caption{Live open-weight Sleep-phase WSP benchmark (Exp~7b) across 3 model families: tangent-plane $\beta$-attribution sparsity and divergence from naive linear attribution on training prompts ($n=44$), unseen test-math causal perturbation contrast ($n=38$; Top-4 $\beta$-heads vs.\ 4 matched random heads across 3 seeds), and 8-candidate live MCP gate sweep outcomes.}
+\caption{Live open-weight Sleep-phase WSP benchmark (Exp~7b) across 3 model families: tangent-plane $\beta$-attribution sparsity and divergence from naive linear attribution on Step-0 training prompts ($n=44$), unseen test-math causal perturbation contrast ($n=38$; Top-4 $\beta$-heads vs.\ 4 matched random heads across 3 seeds), and 14-candidate live MCP gate sweep outcomes comparing scalar head/MLP edits (Sc, $8$) vs.\ passing-activation nullspace rank-1 updates (R1, $6$; $0$ accepted across both).}
 \label{tab:wsp_live}
 \footnotesize
 \renewcommand{\arraystretch}{0.95}
-\setlength{\tabcolsep}{4.5pt}
+\setlength{\tabcolsep}{4.0pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lccccccc@{}}
 \toprule
-Model / Modality & Top-5 Head Frac & Head $H_{\text{norm}}$ & Tan vs.\ Naive ($J_5$ / $\rho$) & Orth.\ Leak & Top-4 vs.\ Rand $|\Delta\text{Probe}|$ (Lev.) & Top-4 vs.\ Rand $|\Delta\text{Margin}|$ & MCP Gate (Rej.\ Reg / Acc) \\
+Model / Modality & Top-5 Head Frac & Head $H_{\text{norm}}$ & Tan vs.\ Naive ($J_5$ / $\rho$) & Orth.\ Leak & Top-4 vs.\ Rand $|\Delta\text{Probe}|$ (Lev.) & Top-4 vs.\ Rand $|\Delta\text{Margin}|$ & Gate Rej.\ Reg (Sc / R1) \\
 \midrule
 \multicolumn{8}{@{}l}{\textbf{\texttt{google/gemma-4-12B-it}} ($L=48$, $H_{\text{tot}}=768$, $d=3840$, Top-4 param frac $= 0.041\%$, Test Math acc $= 52.6\%$)} \\
 \midrule
-\quad Math ($n_{\text{tr}}=24$: 9f/15p) & 6.2\% & 0.904 & 0.00 / 0.145 & 5.8e-10 & 0.1094 vs.\ 0.0506 (\textbf{2.16$\times$}) & 0.1420 vs.\ 0.0886 (1.60$\times$) & 7/8 / 0/8 \\
+\quad Math ($n_{\text{tr}}=24$: 9f/15p) & 6.2\% & 0.904 & 0.00 / 0.145 & 5.8e-10 & 0.1094 vs.\ 0.0506 (\textbf{2.16$\times$}) & 0.1420 vs.\ 0.0886 (1.60$\times$) & 7/8 / 4/6 \\
 \quad Code ($n_{\text{tr}}=20$: 2f/18p) & 7.1\% & 0.909 & 0.00 / 0.329 & 1.7e-10 & -- & -- & -- \\
 \midrule
 \multicolumn{8}{@{}l}{\textbf{\texttt{Qwen/Qwen2.5-7B-Instruct}} ($L=28$, $H_{\text{tot}}=784$, $d=3584$, Top-4 param frac $= 0.024\%$, Test Math acc $= 47.4\%$)} \\
 \midrule
-\quad Math ($n_{\text{tr}}=24$: 12f/12p) & 13.5\% & 0.845 & 0.11 / 0.400 & 7.9e-10 & 0.1773 vs.\ 0.0333 (\textbf{5.32$\times$}) & 0.0552 vs.\ 0.0643 (0.86$\times$) & 3/8 / 0/8 \\
+\quad Math ($n_{\text{tr}}=24$: 12f/12p) & 13.5\% & 0.845 & 0.11 / 0.400 & 7.9e-10 & 0.1773 vs.\ 0.0333 (\textbf{5.32$\times$}) & 0.0552 vs.\ 0.0643 (0.86$\times$) & 3/8 / 1/6 \\
 \quad Code ($n_{\text{tr}}=20$: 9f/11p) & 11.0\% & 0.876 & 1.00 / 0.788 & 4.0e-10 & -- & -- & -- \\
 \midrule
 \multicolumn{8}{@{}l}{\textbf{\texttt{mistralai/Mistral-7B-Instruct-v0.3}} ($L=32$, $H_{\text{tot}}=1024$, $d=4096$, Top-4 param frac $= 0.029\%$, Test Math acc $= 31.6\%$)} \\
 \midrule
-\quad Math ($n_{\text{tr}}=24$: 18f/6p) & 12.5\% & 0.804 & 0.00 / 0.458 & 3.5e-10 & 0.0176 vs.\ 0.0160 (\textbf{1.09$\times$}) & 0.0602 vs.\ 0.0577 (1.04$\times$) & 0/8 / 0/8 \\
+\quad Math ($n_{\text{tr}}=24$: 18f/6p) & 12.5\% & 0.804 & 0.00 / 0.458 & 3.5e-10 & 0.0176 vs.\ 0.0160 (\textbf{1.09$\times$}) & 0.0602 vs.\ 0.0577 (1.04$\times$) & 0/8 / 0/6 \\
 \quad Code ($n_{\text{tr}}=20$: 12f/8p) & 9.9\% & 0.856 & 0.43 / 0.794 & 2.6e-10 & -- & -- & -- \\
 \bottomrule
 \end{tabular}

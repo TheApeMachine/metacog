@@ -7,7 +7,7 @@ import numpy as np
 
 from agent import ActiveInferenceAgent, FailureDossierEntry, StepTrace
 from wsp_kernel import CausalCommitGate, GateDecision, WeightCommitRecord, WeightPatchSpec, WeightSpaceKernel
-from wsp_localize import LocalizationReport, fit_cluster_probe, localize_beta_attribution
+from wsp_localize import LocalizationReport, extract_unit_hidden_states, fit_cluster_probe, localize_beta_attribution
 
 
 class WakeSleepOrchestrator:
@@ -36,6 +36,7 @@ class WakeSleepOrchestrator:
         self.regression_tasks = list(regression_tasks or [])
         self.recalibration_tasks = list(recalibration_tasks or [])
         self.pass_prompts = list(pass_prompts or [])
+        self.last_recalibration: Dict[str, Any] = {}
 
     def _retain_hindsight(self, summary_title: str, body: Dict[str, Any], tags: List[str]) -> None:
         if self.hindsight is None:
@@ -131,12 +132,31 @@ class WakeSleepOrchestrator:
         hp = self.agent.hidden_probe
         if hasattr(hp, "h_buf") and hasattr(hp, "y_buf"):
             cids = getattr(hp, "commit_ids", [self.agent.weight_commit_id] * len(hp.y_buf))
-            for h_v, y_v, c_v in zip(hp.h_buf, hp.y_buf, cids):
-                if c_v == self.agent.weight_commit_id:
-                    if y_v < 0.0:
-                        h_pass.append(np.asarray(h_v, dtype=np.float64))
-                    elif not h_fail and y_v > 0.0:
-                        h_fail.append(np.asarray(h_v, dtype=np.float64))
+            mods = getattr(hp, "modalities", [None] * len(hp.y_buf))
+            for h_v, y_v, c_v, m_v in zip(hp.h_buf, hp.y_buf, cids, mods):
+                if c_v != self.agent.weight_commit_id:
+                    continue
+                if modality and m_v is not None and m_v != modality:
+                    continue
+                if y_v < 0.0:
+                    h_pass.append(np.asarray(h_v, dtype=np.float64))
+                elif not h_fail and y_v > 0.0:
+                    h_fail.append(np.asarray(h_v, dtype=np.float64))
+
+        if len(h_fail) < 2:
+            h_fail = extract_unit_hidden_states(
+                self.backend.model,
+                self.backend.tokenizer,
+                fail_prompts,
+                device=str(getattr(self.backend, "device", "cpu")),
+            )
+        if len(h_pass) < 2:
+            h_pass = extract_unit_hidden_states(
+                self.backend.model,
+                self.backend.tokenizer,
+                use_pass,
+                device=str(getattr(self.backend, "device", "cpu")),
+            )
 
         if len(h_fail) >= 2 and len(h_pass) >= 2:
             beta, _, _ = fit_cluster_probe(h_fail, h_pass)
@@ -176,7 +196,13 @@ class WakeSleepOrchestrator:
             if h_u is not None and hasattr(task, "grade_fn") and task.grade_fn is not None:
                 solved = bool(task.grade_fn(self.backend.current_draft, self.backend.current_draft))
                 y_err = -1.0 if solved else 1.0
-                self.agent.hidden_probe.observe(h_u, y_err, update_mean=True, commit_id=cid)
+                self.agent.hidden_probe.observe(
+                    h_u,
+                    y_err,
+                    update_mean=True,
+                    commit_id=cid,
+                    modality=getattr(task, "modality", None),
+                )
         if hasattr(self.backend, "sync_to_agent"):
             self.backend.sync_to_agent(self.agent)
         return {
@@ -191,6 +217,7 @@ class WakeSleepOrchestrator:
         flush_probe: bool = True,
         flush_causal: bool = False,
         gamma_shock: float = 0.20,
+        recalibration_tasks: Optional[Sequence[Any]] = None,
     ) -> WeightCommitRecord:
         rec = self.kernel.commit_staged()
         self.agent.on_weight_commit(
@@ -201,7 +228,9 @@ class WakeSleepOrchestrator:
             gamma_shock=gamma_shock,
             metadata={"description": rec.description, "patch_hash": rec.patch_hash},
         )
-        recal = self.recalibrate_after_commit() if self.recalibration_tasks else {"recalibrated": 0}
+        eff_cal = self.recalibration_tasks if recalibration_tasks is None else list(recalibration_tasks)
+        recal = self.recalibrate_after_commit(eff_cal) if eff_cal else {"recalibrated": 0, "ready": bool(self.agent.hidden_probe.ready)}
+        self.last_recalibration = dict(recal)
         self._retain_hindsight(
             f"WSP Weight Commit {rec.commit_id}",
             {"commit": rec.to_dict(), "recalibration": recal},
@@ -285,8 +314,9 @@ class WakeSleepOrchestrator:
             flush_probe=flush_probe,
             flush_causal=flush_causal,
             gamma_shock=gamma_shock,
+            recalibration_tasks=cal_tasks,
         )
-        recal = self.recalibrate_after_commit(cal_tasks) if cal_tasks and not self.recalibration_tasks else {}
+        recal = dict(self.last_recalibration)
         return {
             "status": "committed",
             "accepted": True,

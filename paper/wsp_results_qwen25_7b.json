@@ -3,7 +3,7 @@
   "hidden_dim": 3584,
   "num_layers": 28,
   "total_heads": 784,
-  "timestamp": "2026-12-08T08:28:57.424722+00:00",
+  "timestamp": "2026-12-08T09:12:36.357150+00:00",
   "localization": {
     "math": {
       "n_fail": 12,
@@ -413,10 +413,23 @@
   "mcp_gate_sweep": {
     "n_train_fail_math": 12,
     "n_train_reg_math": 12,
-    "n_candidates": 8,
+    "n_candidates": 14,
     "n_accepted": 0,
-    "n_rejected_regression": 3,
-    "n_rejected_no_gain": 5,
+    "n_rejected_regression": 4,
+    "n_rejected_no_gain": 10,
+    "scalar": {
+      "n_candidates": 8,
+      "n_accepted": 0,
+      "n_rejected_regression": 3,
+      "n_rejected_no_gain": 5
+    },
+    "nullspace_rank1": {
+      "n_candidates": 6,
+      "n_accepted": 0,
+      "n_rejected_regression": 1,
+      "n_rejected_no_gain": 5,
+      "max_pass_orth_leak": 2.0372592501871623e-14
+    },
     "committed": false,
     "commit_id": "base",
     "best_candidate_name": null,
@@ -432,6 +445,7 @@
     "candidates": [
       {
         "name": "head_r1_L27.H9_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -441,6 +455,7 @@
       },
       {
         "name": "head_r1_L27.H9_s0.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -450,6 +465,7 @@
       },
       {
         "name": "head_r1_L27.H9_s1.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -459,24 +475,27 @@
       },
       {
         "name": "head_r2_L24.H2_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
         "reg_before": 1.0,
         "reg_after": 0.9166666666666666,
-        "reason": "Rejected: held-out regression dropped (1.000 -> 0.917, max_drop=0.000)"
+        "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"
       },
       {
         "name": "head_r2_L24.H2_s0.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
         "reg_before": 1.0,
         "reg_after": 0.9166666666666666,
-        "reason": "Rejected: held-out regression dropped (1.000 -> 0.917, max_drop=0.000)"
+        "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"
       },
       {
         "name": "head_r2_L24.H2_s1.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -486,6 +505,7 @@
       },
       {
         "name": "top4_mlp_s0.0",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
@@ -495,12 +515,73 @@
       },
       {
         "name": "top4_mlp_s1.5",
+        "family": "scalar",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
         "reg_before": 1.0,
         "reg_after": 0.9166666666666666,
-        "reason": "Rejected: held-out regression dropped (1.000 -> 0.917, max_drop=0.000)"
+        "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"
+      },
+      {
+        "name": "r1_null_r1_L27.H9_a0.15",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r1_L27.H9_a0.35",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r1_L27.H9_a0.6",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L24.H2_a0.15",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L24.H2_a0.35",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "r1_null_r2_L24.H2_a0.6",
+        "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 0.9166666666666666,
+        "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"
       }
     ]
   }

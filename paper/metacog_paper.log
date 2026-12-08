@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2025.12.17)  8 DEC 2026 09:46
+This is pdfTeX, Version 3.141592653-2.6-1.40.27 (TeX Live 2025) (preloaded format=pdflatex 2025.12.17)  8 DEC 2026 10:21
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -1091,6 +1091,9 @@ Underfull \hbox (badness 3646) in paragraph at lines 92--93
  []
 
 
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+
 
 [3]
 Underfull \hbox (badness 10000) in paragraph at lines 102--103
@@ -1120,6 +1123,8 @@ Underfull \hbox (badness 1454) in paragraph at lines 107--109
 Package hyperref Info: bookmark level for unknown algorithm defaults to 0 on in
 put line 129.
 
+
+[4]
 Underfull \hbox (badness 2990) in paragraph at lines 151--152
 []\T1/cmr/bx/n/10 (+20) Causal De-fect Dossier Trig-ger: \T1/cmr/m/n/10 (+20) A
  Wake
@@ -1132,12 +1137,10 @@ Underfull \hbox (badness 2326) in paragraph at lines 151--152
 
 
 
-[4]
+
 Underfull \hbox (badness 1783) in paragraph at lines 162--163
 \T1/cmr/m/n/10 (+20) We eval-u-ate Metacog across a con-trolled syn-thetic
  []
-
-
 
 
 Underfull \hbox (badness 3168) in paragraph at lines 164--165
@@ -1201,6 +1204,7 @@ PGFPlots: reading {data/ablation_bars.dat}
 PGFPlots: reading {data/ablation_bars.dat}
 PGFPlots: reading {data/ablation_bars.dat}
 )
+
 (./tables/tab_auroc.tex) (./figures/fig_learning_roc.tex
 PGFPlots: reading {data/learning_curve.dat}
 PGFPlots: reading {data/learning_curve.dat}
@@ -1235,7 +1239,6 @@ PGFPlots: reading {data/roc_curves.dat}
 PGFPlots: reading {data/roc_curves.dat}
 PGFPlots: reading {data/roc_curves.dat}
 )
-
 (./tables/tab_sensitivity.tex) (./tables/tab_causal_integrity.tex)
 (./figures/fig_sensitivity_causal.tex
 PGFPlots: reading {data/fnr_sweep.dat}
@@ -1265,17 +1268,17 @@ Underfull \hbox (badness 10000) in paragraph at lines 197--198
 
 
 
-[6] (./tables/tab_hf_auroc.tex)
+[6]
+Underfull \vbox (badness 1308) has occurred while \output is active []
+
+
 
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
 
 
-[7]
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-
+[7] (./tables/tab_hf_auroc.tex)
 
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
@@ -1296,37 +1299,31 @@ PGFPlots: reading {data/hf_cross_util.dat}
 PGFPlots: reading {data/hf_cross_util.dat}
 PGFPlots: reading {data/hf_cross_util.dat}
 )
+
 (./tables/tab_wsp_integrity.tex)
 
-(./tables/tab_wsp_live.tex) (./figures/fig_wsp_results.tex
+[9] (./tables/tab_wsp_live.tex
+
+) (./figures/fig_wsp_results.tex
 PGFPlots: reading {data/wsp_coord_shift.dat}
 PGFPlots: reading {data/wsp_live_leverage.dat}
 PGFPlots: reading {data/wsp_live_leverage.dat}
 )
 
-[9]
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-
-
-(./metacog_paper.bbl
-
-[10]
+[10] (./metacog_paper.bbl
 
 
 
 [11]
+
+
 Underfull \hbox (badness 2221) in paragraph at lines 127--133
 \T1/cmr/m/n/10 (+20) Thomas L. Grif-fiths, Yuan Cao, and Karthik
  []
 
 )
 
-
-
-[12
-
-]
+[12]
 Underfull \hbox (badness 3068) in paragraph at lines 232--232
 []\T1/cmr/bx/n/14.4 (+20) Hyperparameters and Re-pro-
  []
@@ -1347,13 +1344,13 @@ Package rerunfilecheck Info: File `metacog_paper.out' has not changed.
 (rerunfilecheck)             Checksum: 7D7A41487B572E372D67D079C56E7176;4460.
  ) 
 Here is how much of TeX's memory you used:
- 38392 strings out of 473190
- 872083 string characters out of 5715799
- 1555531 words of memory out of 5000000
+ 38408 strings out of 473190
+ 872215 string characters out of 5715799
+ 1548501 words of memory out of 5000000
  60547 multiletter control sequences out of 15000+600000
- 598700 words of font info for 273 fonts, out of 8000000 for 9000
+ 599135 words of font info for 281 fonts, out of 8000000 for 9000
  1141 hyphenation exceptions out of 8191
- 84i,21n,91p,3152b,2897s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,21n,91p,3171b,2897s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb
 ></usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb>
 </usr/local/texlive/2025/texmf-dist/fonts/type1/public/amsfonts/cmextra/cmex7.p
@@ -1400,7 +1397,7 @@ t0900.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm-super/sftt1
 000.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm-super/sftt120
 0.pfb></usr/local/texlive/2025/texmf-dist/fonts/type1/public/cm-super/sfxc1000.
 pfb>
-Output written on metacog_paper.pdf (13 pages, 946028 bytes).
+Output written on metacog_paper.pdf (13 pages, 948309 bytes).
 PDF statistics:
  518 PDF objects out of 1000 (max. 8388607)
  405 compressed objects within 5 object streams
