@@ -17,7 +17,14 @@ from causal import CounterfactualEstimator, PearlCausalEngine
 from rls import ActionRLS, DualHiddenErrorRLS, RLS
 from wake_sleep import WakeSleepOrchestrator
 from wsp_kernel import CausalCommitGate, WeightOp, WeightPatchSpec, WeightSpaceKernel
-from wsp_localize import compute_nullspace_rank1_direction, compute_tangent_gradient, fit_cluster_probe, localize_beta_attribution
+from wsp_localize import (
+    compute_mlp_trajectory_nullspace_consolidation,
+    compute_nullspace_rank1_direction,
+    compute_tangent_gradient,
+    fit_cluster_probe,
+    locate_transformer_components,
+    localize_beta_attribution,
+)
 from wsp_mcp import DEFAULT_WSP_TOOLS, WSPMCPServer, WSPMCPTool
 
 
@@ -906,6 +913,60 @@ class TestWakeSleepWSP(unittest.TestCase):
             stats = kernel.stage_patch(spec)
             self.assertGreater(stats["modified_params"], 0)
             kernel.rollback_staged()
+
+    def test_11_mlp_trajectory_nullspace_consolidation_inductive_preservation(self) -> None:
+        model = TinyCausalLM()
+        with torch.no_grad():
+            # Give layer 0 non-zero norm and non-zero prefill signal so multi-layer diff is active
+            model.model.layers[0].mlp.down_proj.weight[4, 15] = 0.5
+        tok = DummyTokenizer()
+        pass_texts = ["pass 1", "pass 2", "reg 1"]
+        fail_prompts = ["fail 1", "fail 2"]
+        s2_prefixes = ["pass 1", "pass 2"]
+
+        with torch.no_grad():
+            base_pass_logits = model(**tok(pass_texts)).logits.clone()
+            base_fail_logits = model(**tok(fail_prompts)).logits.clone()
+
+        for mode in ("rank1", "low_rank"):
+            res = compute_mlp_trajectory_nullspace_consolidation(
+                model=model,
+                tokenizer=tok,
+                layer_indices=[0, 1],
+                s1_fail_prompts=fail_prompts,
+                s2_solved_prefixes=s2_prefixes,
+                pass_full_texts=pass_texts,
+                mode=mode,
+                support_size=64,
+                gamma=1.0,
+                max_rel_norm=1.5,
+                device="cpu",
+            )
+            self.assertLess(res["max_pass_orth_leak"], 1e-5)
+            self.assertGreater(len(res["ops"]), 0)
+
+            with tempfile.TemporaryDirectory() as tmpdir:
+                kernel = WeightSpaceKernel(model, store_dir=tmpdir, max_param_frac=1.0, max_rel_norm=2.0)
+                spec = WeightPatchSpec.from_dict({
+                    "description": f"multi-layer trajectory nullspace ({mode})",
+                    "ops": res["ops"],
+                    "max_param_frac": 1.0,
+                    "max_rel_norm": 2.0,
+                })
+                kernel.stage_patch(spec)
+                try:
+                    with torch.no_grad():
+                        patched_pass_logits = model(**tok(pass_texts)).logits.clone()
+                        patched_fail_logits = model(**tok(fail_prompts)).logits.clone()
+                    pass_drift = float((patched_pass_logits - base_pass_logits).abs().max().item())
+                    fail_shift = float((patched_fail_logits - base_fail_logits).abs().max().item())
+                    self.assertLess(pass_drift, 1e-5)
+                    self.assertGreater(fail_shift, 1e-2)
+                finally:
+                    kernel.rollback_staged()
+                with torch.no_grad():
+                    restored_fail_logits = model(**tok(fail_prompts)).logits.clone()
+                self.assertTrue(torch.equal(restored_fail_logits, base_fail_logits))
 
 
 if __name__ == "__main__":

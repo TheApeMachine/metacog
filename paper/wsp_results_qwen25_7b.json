@@ -3,7 +3,7 @@
   "hidden_dim": 3584,
   "num_layers": 28,
   "total_heads": 784,
-  "timestamp": "2026-12-08T09:12:36.357150+00:00",
+  "timestamp": "2026-12-08T10:21:47.763722+00:00",
   "localization": {
     "math": {
       "n_fail": 12,
@@ -391,7 +391,7 @@
     }
   },
   "causal_perturbation": {
-    "n_test_math": 38,
+    "n_test": 38,
     "top4_heads": [
       "L27.H9",
       "L24.H2",
@@ -408,15 +408,38 @@
     "rand4_abs_delta_margin": 0.0643278742045687,
     "rand4_abs_delta_entropy": 0.06677951367626656,
     "causal_leverage_probe": 5.324393889249736,
-    "causal_leverage_margin": 0.8574934911511736
+    "causal_leverage_margin": 0.8574934911511736,
+    "n_test_math": 38
+  },
+  "causal_perturbation_code": {
+    "n_test": 30,
+    "top4_heads": [
+      "L27.H13",
+      "L27.H10",
+      "L27.H12",
+      "L27.H11"
+    ],
+    "top4_param_frac": 0.00024095330917839157,
+    "top4_abs_delta_probe": 0.112438853328442,
+    "top4_signed_delta_probe": 0.112438853328442,
+    "top4_abs_delta_margin": 4.172325134277344e-07,
+    "top4_abs_delta_entropy": 4.561741843644995e-06,
+    "rand4_abs_delta_probe": 0.015503477300860666,
+    "rand4_abs_delta_probe_sd": 0.0017747709791189326,
+    "rand4_abs_delta_margin": 3.655751546223958e-07,
+    "rand4_abs_delta_entropy": 2.8620226657949394e-06,
+    "causal_leverage_probe": 7.252492530962717,
+    "causal_leverage_margin": 1.1413043478260871,
+    "n_test_code": 30
   },
   "mcp_gate_sweep": {
     "n_train_fail_math": 12,
     "n_train_reg_math": 12,
-    "n_candidates": 14,
-    "n_accepted": 0,
-    "n_rejected_regression": 4,
-    "n_rejected_no_gain": 10,
+    "n_s2_solved_train_fail": 5,
+    "n_candidates": 21,
+    "n_accepted": 3,
+    "n_rejected_regression": 5,
+    "n_rejected_no_gain": 13,
     "scalar": {
       "n_candidates": 8,
       "n_accepted": 0,
@@ -430,18 +453,35 @@
       "n_rejected_no_gain": 5,
       "max_pass_orth_leak": 2.0372592501871623e-14
     },
-    "committed": false,
-    "commit_id": "base",
-    "best_candidate_name": null,
+    "mlp_traj_null_r1": {
+      "n_candidates": 3,
+      "n_accepted": 0,
+      "n_rejected_regression": 0,
+      "n_rejected_no_gain": 3
+    },
+    "mlp_traj_null_lowrank": {
+      "n_candidates": 4,
+      "n_accepted": 3,
+      "n_rejected_regression": 1,
+      "n_rejected_no_gain": 0,
+      "max_pass_orth_leak": 4.608499576418991e-12
+    },
+    "committed": true,
+    "commit_id": "wsp-0001-21112728",
+    "best_candidate_name": "mlp_traj_lr_top2_g0.75",
     "rollback_bit_exact": true,
     "test_math_acc_before": 0.47368421052631576,
-    "test_math_acc_after": 0.47368421052631576,
+    "test_math_acc_after": 0.4473684210526316,
     "test_math_trap_before": 0.2727272727272727,
     "test_math_trap_after": 0.2727272727272727,
     "test_math_easy_before": 0.75,
-    "test_math_easy_after": 0.75,
+    "test_math_easy_after": 0.6875,
+    "test_code_acc_before": 0.43333333333333335,
+    "test_code_acc_after": 0.4666666666666667,
     "test_ent_auroc_before": 0.875,
-    "test_ent_auroc_after": 0.875,
+    "test_ent_auroc_after": 0.8627450980392157,
+    "unflushed_post_commit_auroc": 0.896358543417367,
+    "recalibrated_post_commit_auroc": 0.8683473389355743,
     "candidates": [
       {
         "name": "head_r1_L27.H9_s0.0",
@@ -579,6 +619,76 @@
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 0.9166666666666666,
+        "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g0.5",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g1.0",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g1.5",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_lr_top1_g0.75",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": true,
+        "fail_before": 0.0,
+        "fail_after": 0.16666666666666666,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Accepted: fail 0.000->0.167, loop 0.000->0.000, reg 1.000->1.000"
+      },
+      {
+        "name": "mlp_traj_lr_top1_g1.0",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": true,
+        "fail_before": 0.0,
+        "fail_after": 0.16666666666666666,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Accepted: fail 0.000->0.167, loop 0.000->0.000, reg 1.000->1.000"
+      },
+      {
+        "name": "mlp_traj_lr_top2_g0.75",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": true,
+        "fail_before": 0.0,
+        "fail_after": 0.25,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Accepted: fail 0.000->0.250, loop 0.000->0.000, reg 1.000->1.000"
+      },
+      {
+        "name": "mlp_traj_lr_top2_g1.0",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.25,
         "reg_before": 1.0,
         "reg_after": 0.9166666666666666,
         "reason": "Rejected: passing-control regression dropped (1.000 -> 0.917, max_drop=0.000)"

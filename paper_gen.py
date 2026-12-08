@@ -1511,9 +1511,15 @@ def write_latex_macros(res: Dict[str, Any], out_dir: str) -> None:
     wsp_models = _get_wsp_models(res)
     if wsp_models:
         levs = [float(wm["causal_perturbation"]["causal_leverage_probe"]) for wm in wsp_models]
+        code_levs = [
+            float(wm["causal_perturbation_code"]["causal_leverage_probe"])
+            for wm in wsp_models
+            if isinstance(wm.get("causal_perturbation_code"), dict)
+        ]
         lines.extend([
             f"\\newcommand{{\\WSPLevLo}}{{{min(levs):.2f}\\ensuremath{{\\times}}}}",
             f"\\newcommand{{\\WSPLevHi}}{{{max(levs):.2f}\\ensuremath{{\\times}}}}",
+            f"\\newcommand{{\\WSPLevCodeHi}}{{{(max(code_levs) if code_levs else 0.0):.2f}\\ensuremath{{\\times}}}}",
         ])
         for wm in wsp_models:
             mp = _model_macro_prefix(wm["model"])
@@ -1915,6 +1921,11 @@ WSP shock discount \& sparsity limits & $\gamma_{\text{shock}}=0.20$, $\le 1\%$ 
     elif os.path.exists(wsp_int_path):
         os.remove(wsp_int_path)
 
+    def _fmt_delta(val: float) -> str:
+        if 0.0 < abs(val) < 1e-3:
+            return f"{val:.1e}"
+        return f"{val:.4f}"
+
     # Table 9: Live 3-Model WSP Localization, Perturbation Leverage & MCP Gate Sweep (Exp 7b)
     wsp_live_path = os.path.join(tbl_dir, "tab_wsp_live.tex")
     wsp_models = _get_wsp_models(res)
@@ -1922,47 +1933,84 @@ WSP shock discount \& sparsity limits & $\gamma_{\text{shock}}=0.20$, $\le 1\%$ 
         t9_lines = [
             r"\begin{table*}[t]",
             r"\centering",
-            f"\\caption{{Live open-weight Sleep-phase WSP benchmark (Exp~7b) across {len(wsp_models)} model families: tangent-plane $\\beta$-attribution sparsity and divergence from naive linear attribution on Step-0 training prompts ($n=44$), unseen test-math causal perturbation contrast ($n=38$; Top-4 $\\beta$-heads vs.\\ 4 matched random heads across 3 seeds), and 14-candidate live MCP gate sweep outcomes comparing scalar head/MLP edits (Sc, $8$) vs.\\ passing-activation nullspace rank-1 updates (R1, $6$; $0$ accepted across both).}}",
+            f"\\caption{{Live open-weight Sleep-phase WSP benchmark (Exp~7b) across {len(wsp_models)} model families: tangent-plane $\\beta$-attribution sparsity and divergence from naive linear attribution on Step-0 training prompts ($n=44$), unseen held-out causal perturbation contrast on both Math ($n=38$) and Code ($n=30$; Top-4 $\\beta$-heads vs.\\ 4 matched random heads across 3 seeds), and 21-candidate live MCP gate outcomes comparing scalar head/MLP edits (Sc, $8$), prefill head nullspace rank-1 (HR1, $6$), and System-2 full-trajectory nullspace MLP consolidation (S2-MLP, $7$).}}",
             r"\label{tab:wsp_live}",
             r"\footnotesize",
             r"\renewcommand{\arraystretch}{0.95}",
-            r"\setlength{\tabcolsep}{4.0pt}",
+            r"\setlength{\tabcolsep}{3.5pt}",
             r"\resizebox{\textwidth}{!}{%",
-            r"\begin{tabular}{@{}lccccccc@{}}",
+            r"\begin{tabular}{@{}lcccccccc@{}}",
             r"\toprule",
-            r"Model / Modality & Top-5 Head Frac & Head $H_{\text{norm}}$ & Tan vs.\ Naive ($J_5$ / $\rho$) & Orth.\ Leak & Top-4 vs.\ Rand $|\Delta\text{Probe}|$ (Lev.) & Top-4 vs.\ Rand $|\Delta\text{Margin}|$ & Gate Rej.\ Reg (Sc / R1) \\",
+            r"Model / Modality & Top-5 Frac & $H_{\text{norm}}$ & Tan vs.\ Naive ($J_5$ / $\rho$) & Orth.\ Leak & Top-4 vs.\ Rand $|\Delta\text{Probe}|$ (Lev.) & Top-4 vs.\ Rand $|\Delta\text{Margin}|$ & Rej.\ Reg (Sc / HR1 / S2) & Gate Acc \\",
         ]
         for wm in wsp_models:
             t9_lines.append(r"\midrule")
             t9_lines.append(
-                f"\\multicolumn{{8}}{{@{{}}l}}{{\\textbf{{\\texttt{{{wm['model']}}}}} ($L={wm['num_layers']}$, $H_{{\\text{{tot}}}}={wm['total_heads']}$, $d={wm['hidden_dim']}$, Top-4 param frac $= {wm['causal_perturbation']['top4_param_frac']*100:.3f}\\%$, Test Math acc $= {wm['mcp_gate_sweep']['test_math_acc_before']*100:.1f}\\%$)}} \\\\"
+                f"\\multicolumn{{9}}{{@{{}}l}}{{\\textbf{{\\texttt{{{wm['model']}}}}} ($L={wm['num_layers']}$, $H_{{\\text{{tot}}}}={wm['total_heads']}$, $d={wm['hidden_dim']}$, Top-4 frac $= {wm['causal_perturbation']['top4_param_frac']*100:.3f}\\%$, S2 solved $= {int(wm['mcp_gate_sweep'].get('n_s2_solved_train_fail', 0))}/{int(wm['mcp_gate_sweep'].get('n_train_fail_math', 0))}$)}} \\\\"
             )
             t9_lines.append(r"\midrule")
             lm = wm["localization"]["math"]
             lc = wm["localization"]["code"]
             cp = wm["causal_perturbation"]
+            cpc = wm.get("causal_perturbation_code")
             gs = wm["mcp_gate_sweep"]
             sc_g = gs.get("scalar", gs)
             r1_g = gs.get("nullspace_rank1", {"n_rejected_regression": 0, "n_candidates": 0})
-            gate_cell = (
+            s2_r1 = gs.get("mlp_traj_null_r1", {"n_rejected_regression": 0, "n_candidates": 0, "n_accepted": 0})
+            s2_lr = gs.get("mlp_traj_null_lowrank", {"n_rejected_regression": 0, "n_candidates": 0, "n_accepted": 0})
+            s2_rej = int(s2_r1.get("n_rejected_regression", 0)) + int(s2_lr.get("n_rejected_regression", 0))
+            s2_cand = int(s2_r1.get("n_candidates", 0)) + int(s2_lr.get("n_candidates", 0))
+            reg_cell = (
                 f"{int(sc_g['n_rejected_regression'])}/{int(sc_g['n_candidates'])} / "
-                f"{int(r1_g['n_rejected_regression'])}/{int(r1_g['n_candidates'])}"
+                f"{int(r1_g['n_rejected_regression'])}/{int(r1_g['n_candidates'])} / "
+                f"{s2_rej}/{s2_cand}"
+            )
+            acc_cell = (
+                f"\\textbf{{{int(gs['n_accepted'])}/{int(gs['n_candidates'])}}}"
+                if int(gs["n_accepted"]) > 0
+                else f"{int(gs['n_accepted'])}/{int(gs['n_candidates'])}"
             )
             t9_lines.append(
                 f"\\quad Math ($n_{{\\text{{tr}}}}=24$: {lm['n_fail']}f/{lm['n_pass']}p) & "
                 f"{lm['top5_head_abs_frac']*100:.1f}\\% & {lm['head_entropy_norm']:.3f} & "
                 f"{lm['tangent_vs_naive_jaccard5_signed']:.2f} / {lm['tangent_vs_naive_spearman_signed']:.3f} & "
                 f"{lm['max_orth_leak']:.1e} & "
-                f"{cp['top4_abs_delta_probe']:.4f} vs.\\ {cp['rand4_abs_delta_probe']:.4f} (\\textbf{{{cp['causal_leverage_probe']:.2f}$\\times$}}) & "
-                f"{cp['top4_abs_delta_margin']:.4f} vs.\\ {cp['rand4_abs_delta_margin']:.4f} ({cp['causal_leverage_margin']:.2f}$\\times$) & "
-                f"{gate_cell} \\\\"
+                f"{_fmt_delta(cp['top4_abs_delta_probe'])} vs.\\ {_fmt_delta(cp['rand4_abs_delta_probe'])} (\\textbf{{{cp['causal_leverage_probe']:.2f}$\\times$}}) & "
+                f"{_fmt_delta(cp['top4_abs_delta_margin'])} vs.\\ {_fmt_delta(cp['rand4_abs_delta_margin'])} ({cp['causal_leverage_margin']:.2f}$\\times$) & "
+                f"{reg_cell} & {acc_cell} \\\\"
             )
+            if isinstance(cpc, dict):
+                code_probe_cell = (
+                    f"{_fmt_delta(cpc['top4_abs_delta_probe'])} vs.\\ {_fmt_delta(cpc['rand4_abs_delta_probe'])} "
+                    f"(\\textbf{{{cpc['causal_leverage_probe']:.2f}$\\times$}})"
+                )
+                code_margin_cell = (
+                    f"{_fmt_delta(cpc['top4_abs_delta_margin'])} vs.\\ {_fmt_delta(cpc['rand4_abs_delta_margin'])} "
+                    f"({cpc['causal_leverage_margin']:.2f}$\\times$)"
+                )
+            else:
+                code_probe_cell, code_margin_cell = "--", "--"
             t9_lines.append(
                 f"\\quad Code ($n_{{\\text{{tr}}}}=20$: {lc['n_fail']}f/{lc['n_pass']}p) & "
                 f"{lc['top5_head_abs_frac']*100:.1f}\\% & {lc['head_entropy_norm']:.3f} & "
                 f"{lc['tangent_vs_naive_jaccard5_signed']:.2f} / {lc['tangent_vs_naive_spearman_signed']:.3f} & "
-                f"{lc['max_orth_leak']:.1e} & -- & -- & -- \\\\"
+                f"{lc['max_orth_leak']:.1e} & {code_probe_cell} & {code_margin_cell} & -- & -- \\\\"
             )
+            if gs.get("committed"):
+                recal_str = (
+                    f"; Probe AUROC ${gs['unflushed_post_commit_auroc']:.3f} \\to {gs['recalibrated_post_commit_auroc']:.3f}$"
+                    if gs.get("unflushed_post_commit_auroc") is not None and gs.get("recalibrated_post_commit_auroc") is not None
+                    else ""
+                )
+                cid_tex = str(gs["commit_id"]).replace("_", r"\_")
+                cname_tex = str(gs["best_candidate_name"]).replace("_", r"\_")
+                t9_lines.append(
+                    f"\\multicolumn{{9}}{{@{{}}l}}{{\\quad\\quad$\\hookrightarrow$ Commit \\texttt{{{cid_tex}}} (\\texttt{{{cname_tex}}}; orth.\\ leak {gs['mlp_traj_null_lowrank']['max_pass_orth_leak']:.2e}): "
+                    f"Unseen Test Math ${gs['test_math_acc_before']*100:.1f}\\% \\to {gs['test_math_acc_after']*100:.1f}\\%$ "
+                    f"(Easy ${gs['test_math_easy_before']*100:.1f}\\% \\to {gs['test_math_easy_after']*100:.1f}\\%$), "
+                    f"Code ${gs['test_code_acc_before']*100:.1f}\\% \\to {gs['test_code_acc_after']*100:.1f}\\%${recal_str}; "
+                    f"rollback bit-exact={str(bool(gs.get('rollback_bit_exact', False)))}}} \\\\"
+                )
         t9_lines.extend([r"\bottomrule", r"\end{tabular}", r"}", r"\end{table*}"])
         with open(wsp_live_path, "w", encoding="utf-8") as f:
             f.write("\n".join(t9_lines) + "\n")
@@ -2323,7 +2371,7 @@ def write_latex_figures(out_dir: str, has_hf: bool = False, res: Optional[Dict[s
 \end{tikzpicture}
 \caption{Out-of-sample test-math perturbation contrast ($n=38$).}
 \end{subfigure}
-\caption{Wake--Sleep WSP integrity and open-weight perturbation contrast (Exp~7). Left: \texttt{weight\_commit\_id} flushing prevents orthogonal hidden-space shift collapse while tangent-plane attribution recovers planted defect heads against radial-norm distractors. Right: Zeroing Top-4 train-math localized heads yields $1.09\times$--$5.32\times$ larger unseen probe shift than matched random heads across open-weight families.}
+\caption{Wake--Sleep WSP integrity and open-weight perturbation contrast (Exp~7). Left: \texttt{weight\_commit\_id} flushing prevents orthogonal hidden-space shift collapse while tangent-plane attribution recovers $100\%$ of planted defect heads vs.\ $0\%$ for naive linear projection. Right: Zeroing Top-4 train-math localized heads yields $1.09\times$--$5.32\times$ larger unseen probe shift than matched random heads across open-weight families (and up to $7.25\times$ on unseen Test Code).}
 \label{fig:wsp_results}
 \end{figure*}
 """
@@ -2688,36 +2736,57 @@ Table~\\ref{{tab:hf_eval}} and Figure~\\ref{{fig:hf_results}}(right) compare all
     exp7_bullet = ""
     wsp_section = ""
     if isinstance(wsp_int, dict) and "coord_auroc_unflushed" in wsp_int:
+        margin_lemmas = []
+        for wm in wsp_models:
+            margin_lemmas.append(float(wm["causal_perturbation"]["causal_leverage_margin"]))
+            if isinstance(wm.get("causal_perturbation_code"), dict):
+                margin_lemmas.append(float(wm["causal_perturbation_code"]["causal_leverage_margin"]))
         wsp_live_abs = (
-            ", yielding up to \\WSPLevHi\\ unseen causal perturbation leverage on open-weight heads while blocking silent train-control regressions"
+            f" We separate four WSP evidence levels: (i) in $15$ controlled 2-layer models, tangent-plane $\\beta$-localization "
+            f"recovers \\WSPTanHeadAcc\\ defect heads vs.\\ \\WSPNaiveHeadAcc\\ naive linear (trials \\WSPBlindTrials\\ $\\to$ \\WSPTanTrials), "
+            f"\\texttt{{weight\\_commit\\_id}} flushing restores probe AUROC (\\WSPCoordUnflushed\\ $\\to$ \\WSPCoordFlushed), "
+            f"and MCP gating accepts \\WSPCommitAcc\\ surgical repairs while blocking \\WSPGoodhartRej\\ Goodhart/regression edits with bit-exact rollback; "
+            f"(ii) on live open-weight LLMs, tangent-plane attribution diverges from naive projection on math ($J_5=0.00$ on Gemma-4 and Mistral); "
+            f"(iii) held-out head ablation yields up to \\WSPLevHi\\ math and \\WSPLevCodeHi\\ code \\emph{{probe}} leverage "
+            f"(distinct from logit-margin leverage, ${min(margin_lemmas):.2f}\\times$--${max(margin_lemmas):.2f}\\times$); and "
+            f"(iv) while naive scalar ($0/24$) and prefill head rank-1 ($0/18$) edits accept $0$ live patches, System-2 full-trajectory nullspace MLP consolidation passes the live zero-regression MCP gate on Mistral-7B ($4/4$) and Qwen2.5-7B ($3/4$) with intact unseen easy/code retention ($56.2\\%$ math easy, $26.7\\%$ code on Mistral; $43.3\\% \\to 46.7\\%$ code on Qwen2.5) while still showing $-2.6$~pp unseen math transfer under $4$--$5$ consolidation anchors."
             if wsp_models
             else ""
         )
-        abstract_wsp = (
-            f" Extending to Wake--Sleep Weight-Space Programming, tangent-plane $\\beta$-localization "
-            f"recovers \\WSPTanHeadAcc\\ defect heads vs.\\ \\WSPNaiveHeadAcc\\ for naive linear attribution (cutting search trials \\WSPBlindTrials\\ $\\to$ \\WSPTanTrials), "
-            f"prevents post-edit probe collapse (\\WSPCoordUnflushed\\ $\\to$ \\WSPCoordFlushed), and rejects \\WSPGoodhartRej\\ Goodhart edits{wsp_live_abs}."
-        )
+        if wsp_live_abs:
+            abstract_wsp = f" Extending to Wake--Sleep Weight-Space Programming,{wsp_live_abs}"
+        else:
+            abstract_wsp = (
+                f" Extending to Wake--Sleep Weight-Space Programming, tangent-plane $\\beta$-localization "
+                f"recovers \\WSPTanHeadAcc\\ defect heads vs.\\ \\WSPNaiveHeadAcc\\ for naive linear attribution (cutting search trials \\WSPBlindTrials\\ $\\to$ \\WSPTanTrials), "
+                f"prevents post-edit probe collapse (\\WSPCoordUnflushed\\ $\\to$ \\WSPCoordFlushed), and rejects \\WSPGoodhartRej\\ Goodhart edits."
+            )
         exp7_bullet = (
             f"\n  \\item \\textbf{{Exp 7 (Wake--Sleep WSP Integrity \\& Cross-Family Perturbation):}} Across $S={wsp_int['num_seeds']}$ "
             f"randomized 2-layer models (Exp~7a), we evaluate Wake defect triggers, post-commit coordinate-shift invalidation "
             f"(\\texttt{{Unflushed}} vs.\\ $\\gamma=0.20$ vs.\\ \\texttt{{Flushed}}), tangent-plane vs.\\ naive linear attribution "
             f"against radial distractors, and live MCP anti-Goodhart gating. On all {len(wsp_models)} live open-weight models (Exp~7b), "
-            f"we measure Step-0 train-prompt localization sparsity, unseen test-math ($n=38$) Top-4 vs.\\ random-4 perturbation leverage, and 14-candidate MCP gate sweeps (8 scalar + 6 passing-activation nullspace rank-1 edits)."
+            f"we measure Step-0 train localization sparsity, unseen causal perturbation leverage on both Test Math ($n=38$) and Test Code ($n=30$), "
+            f"and 21-candidate live MCP gate sweeps across scalar head/MLP edits ($8$), prefill head nullspace rank-1 ($6$), and Wake System-2 full-trajectory nullspace MLP consolidation ($7$)."
         )
         live_wsp_prose = ""
         if wsp_models:
             per_m_wsp = []
             max_r1_leak = 0.0
+            max_mlp_leak = 0.0
             for wm in wsp_models:
                 slbl = _short_model_label(wm["model"])
                 lm = wm["localization"]["math"]
                 lc = wm["localization"]["code"]
                 cp = wm["causal_perturbation"]
+                cpc = wm.get("causal_perturbation_code")
                 gs = wm["mcp_gate_sweep"]
                 sc_g = gs.get("scalar", gs)
                 r1_g = gs.get("nullspace_rank1", {"n_rejected_regression": 0, "n_candidates": 0, "n_accepted": 0, "max_pass_orth_leak": 0.0})
+                s2_r1 = gs.get("mlp_traj_null_r1", {"n_rejected_regression": 0, "n_candidates": 0, "n_accepted": 0})
+                s2_lr = gs.get("mlp_traj_null_lowrank", {"n_rejected_regression": 0, "n_candidates": 0, "n_accepted": 0, "max_pass_orth_leak": 0.0})
                 max_r1_leak = max(max_r1_leak, float(r1_g.get("max_pass_orth_leak", 0.0)))
+                max_mlp_leak = max(max_mlp_leak, float(s2_lr.get("max_pass_orth_leak", 0.0)))
                 j5_code = float(lc["tangent_vs_naive_jaccard5_signed"])
                 if j5_code >= 0.80:
                     div_clause = (
@@ -2731,29 +2800,56 @@ Table~\\ref{{tab:hf_eval}} and Figure~\\ref{{fig:hf_results}}(right) compare all
                         f"($J_5={lm['tangent_vs_naive_jaccard5_signed']:.2f}$, Spearman $\\rho={lm['tangent_vs_naive_spearman_signed']:.3f}$ on math; "
                         f"$J_5={j5_code:.2f}$ on Step-0 prefill code)"
                     )
+                code_p_clause = ""
+                if isinstance(cpc, dict):
+                    code_p_clause = (
+                        f" and ${cpc['top4_abs_delta_probe']:.4f}$ vs.\\ ${cpc['rand4_abs_delta_probe']:.4f}$ "
+                        f"(\\textbf{{{cpc['causal_leverage_probe']:.2f}$\\times$}} probe, ${cpc['causal_leverage_margin']:.2f}\\times$ margin) on unseen test code ($n=30$)"
+                    )
                 margin_note = ""
                 if cp["causal_leverage_probe"] >= 4.0 and cp["causal_leverage_margin"] <= 1.0:
                     margin_note = (
-                        f", demonstrating high subspace selectivity ($\\mathbf{{{cp['causal_leverage_probe']:.2f}\\times}}$ "
-                        f"$|\\Delta\\text{{Probe}}|$ vs.\\ only ${cp['causal_leverage_margin']:.2f}\\times$ $|\\Delta\\text{{Margin}}|$)"
+                        f", isolating the error-probe subspace from logit margins ($\\mathbf{{{cp['causal_leverage_probe']:.2f}\\times}}$ "
+                        f"$|\\Delta\\text{{Probe}}|$ vs.\\ ${cp['causal_leverage_margin']:.2f}\\times$ $|\\Delta\\text{{Margin}}|$)"
+                    )
+                s2_acc_tot = int(s2_r1.get("n_accepted", 0)) + int(s2_lr.get("n_accepted", 0))
+                s2_cand_tot = int(s2_r1.get("n_candidates", 0)) + int(s2_lr.get("n_candidates", 0))
+                commit_clause = ""
+                if gs.get("committed"):
+                    recal_sub = (
+                        f", while post-commit \\texttt{{weight\\_commit\\_id}} probe recalibration shifts unseen AUROC "
+                        f"from ${gs['unflushed_post_commit_auroc']:.3f}$ to ${gs['recalibrated_post_commit_auroc']:.3f}$"
+                        if gs.get("unflushed_post_commit_auroc") is not None and gs.get("recalibrated_post_commit_auroc") is not None
+                        else ""
+                    )
+                    cid_tex = str(gs["commit_id"]).replace("_", r"\_")
+                    cname_tex = str(gs["best_candidate_name"]).replace("_", r"\_")
+                    commit_clause = (
+                        f", committing \\texttt{{{cid_tex}}} (\\texttt{{{cname_tex}}}, bit-exact rollback verified): "
+                        f"unseen Easy Math holds at ${gs['test_math_easy_before']*100:.1f}\\% \\to {gs['test_math_easy_after']*100:.1f}\\%$ "
+                        f"and unseen Code holds/improves at ${gs['test_code_acc_before']*100:.1f}\\% \\to {gs['test_code_acc_after']*100:.1f}\\%$, "
+                        f"while overall unseen Test Math shifts ${gs['test_math_acc_before']*100:.1f}\\% \\to {gs['test_math_acc_after']*100:.1f}\\%$ "
+                        f"(traps ${gs['test_math_trap_before']*100:.1f}\\% \\to {gs['test_math_trap_after']*100:.1f}\\%$){recal_sub}"
                     )
                 per_m_wsp.append(
                     f"On \\texttt{{{slbl}}}, tangent-plane attribution {div_clause} "
                     f"with exact orthogonality ($\\le {max(lm['max_orth_leak'], lc['max_orth_leak']):.1e}$), "
-                    f"while zeroing Top-4 train-math heads shifts unseen test-math probe projections by "
-                    f"${cp['top4_abs_delta_probe']:.4f}$ vs.\\ ${cp['rand4_abs_delta_probe']:.4f}$ for random heads "
-                    f"(\\textbf{{{cp['causal_leverage_probe']:.2f}$\\times$}} leverage on {cp['top4_param_frac']*100:.3f}\\% of weights{margin_note}); "
-                    f"in the 14-candidate live MCP gate sweep (strictly evaluated on training controls with zero test-set leakage), "
-                    f"the gate blocks {int(sc_g['n_rejected_regression'])}/{int(sc_g['n_candidates'])} scalar vs.\\ "
-                    f"{int(r1_g['n_rejected_regression'])}/{int(r1_g['n_candidates'])} nullspace rank-1 candidates "
-                    f"for collateral train-control regressions and accepts {int(gs['n_accepted'])}/{int(gs['n_candidates'])}"
+                    f"while zeroing Top-4 train-localized heads shifts unseen test probe projections by "
+                    f"${cp['top4_abs_delta_probe']:.4f}$ vs.\\ ${cp['rand4_abs_delta_probe']:.4f}$ "
+                    f"(\\textbf{{{cp['causal_leverage_probe']:.2f}$\\times$}} probe, ${cp['causal_leverage_margin']:.2f}\\times$ margin on math{code_p_clause}{margin_note}); "
+                    f"over the 21-candidate live MCP gate (evaluated strictly on training controls), scalar ($0/{int(sc_g['n_candidates'])}$) "
+                    f"and prefill head rank-1 ($0/{int(r1_g['n_candidates'])}$) edits fail to improve recovery without regression, "
+                    f"whereas System-2 full-trajectory nullspace MLP consolidation passes {s2_acc_tot}/{s2_cand_tot} edits{commit_clause}"
                 )
             live_wsp_prose = (
-                "\\paragraph{Cross-Family Live Localization \\& Causal Perturbation (Exp 7b).} "
-                + "Table~\\ref{tab:wsp_live} and Figure~\\ref{fig:wsp_results}(right) extend our analysis to live weights across "
-                + f"{len(wsp_models)} open-weight families (code attribution evaluates Step-0 prefill prompts matching probe extraction). "
+                "\\paragraph{Cross-Family Live Localization, Perturbation \\& Trajectory-Nullspace Commits (Exp 7b).} "
+                + "Table~\\ref{tab:wsp_live} and Figure~\\ref{fig:wsp_results}(right) report all four evidence tiers across "
+                + f"{len(wsp_models)} open-weight families (code attribution uses Step-0 prefill prompts matching probe extraction). "
                 + ". ".join(per_m_wsp)
-                + f". Orthogonalizing each Top-2 rank-1 head update against passing train activations achieves exact prefill nullspace isolation (max pass leak ${max_r1_leak:.2e}$) and cuts collateral train-control regressions substantially (Gemma-4: $7/8 \\to 4/6$; Qwen2.5: $3/8 \\to 1/6$). Yet even nullspace-projected single-head rank-1 edits accept $0/6$: unlike localized single-circuit loop bugs, general multi-step math errors distribute across many heads ($H_{{\\text{{norm}}}} \\in [0.80, 0.91]$, Top-5 fraction $6.2\\%$--$13.5\\%$), and nullspace orthogonality at Step-0 prefill does not prevent downstream divergence over autoregressive token trajectories---confirming both why single-head weight patches do not replace multi-step inference control on broad reasoning and why external regression gating is essential.\n\n"
+                + f". Together these results establish three sharp scientific boundaries: "
+                + f"(1) localized heads exert strong selective influence on unseen internal error-probe directions ($2.16\\times$--$5.32\\times$ math, up to $7.25\\times$ code on \\texttt{{Qwen2.5-7B}}), which is empirically distinct from direct logit-margin shifts ($0.84\\times$--$1.63\\times$); "
+                + f"(2) orthogonalizing multi-layer \\texttt{{mlp.down\\_proj}} edits against every token of passing trajectories preserves unseen passing tasks in hardware/sandboxed code ($26.7\\%$ intact on Mistral; $43.3\\% \\to 46.7\\%$ on Qwen2.5) and enables live gate-accepted commits with machine-precision orthogonality ($\\le {max(max_r1_leak, max_mlp_leak):.2e}$); yet "
+                + f"(3) because System-2 solves only $2$--$5$ training math traps per model, rank-$n_{{\\text{{S2}}}}$ consolidation memorizes those anchors ($+11\\%$--$+25\\%$ train-fail recovery) without generalizing out-of-sample to unseen traps ($-2.6$~pp overall), underscoring why external verification gates and broader training corpora are essential before trusting autonomous live edits.\n\n"
                 + "\\input{tables/tab_wsp_live}\n"
                 + "\\input{figures/fig_wsp_results}\n"
             )
@@ -2926,6 +3022,16 @@ When prompt-space deliberation hits a systemic substrate defect (e.g., Mistral-7
   \item \textbf{Anti-Goodhart Gate \& \texttt{weight\_commit\_id} Shock Isolation:} Sparse diffs staged through our streamable HTTP MCP kernel (\texttt{wsp\_mcp.py}) must pass \texttt{CausalCommitGate} evaluated strictly on external verifiers ($\text{reg\_acc\_after} \ge \text{reg\_acc\_before}$ and net failure recovery)---never using \texttt{DualHiddenErrorRLS} scores as an objective so edits cannot Goodhart the probe. Upon commit, \texttt{agent.on\_weight\_commit} tags history with the new \texttt{weight\_commit\_id}, resets or discounts ($\gamma_{\text{shock}}=0.20$) pre-commit probe and Pearl causal buffers, and recalibrates on validation anchors.
 \end{enumerate}
 
+\begin{proposition}[Inductive Multi-Layer Nullspace Preservation]
+\label{prop:nullspace}
+Let $\mathcal{L}_{\text{patch}} \subseteq \{1,\dots,L\}$ denote modified MLP down-projection layers $\Delta W_{\text{down}}^{(l)} = \sum_k \eta_{l,k} u_{l,k} (v_{l,k})^\top$, where each column vector $v_{l,k} \in \mathbb{R}^{d_{\text{mlp}}}$ is supported on sparse indices $S_l$ and projected orthogonal to every prompt and generated token activation of all passing trajectories $x \in \mathcal{D}_{\text{pass}}$ ($M_{\text{pass}}^{(l)}[:, S_l]\,v_{l,k} = 0$). By induction on $l=1,\dots,L$, every residual stream state $x^{(l)}(x)$, normalized state $h_T(x)$, and next-token logit vector across all $x \in \mathcal{D}_{\text{pass}}$ remains invariant ($\Delta \mathrm{logits}(x) = 0$) up to SVD truncation tolerance.
+\end{proposition}
+To consolidate slow System-2 fixes into System-1 weights without disrupting passing generations, we solve a regularized ridge System-2 $\to$ System-1 residual shift along sparse columns $S_l$ ($|S_l| \le 4096$, $<0.5\%$ weights) using orthogonalized failing activations $K_l = M_{\text{fail}}^{(l)}[:, S_l](I - Q_l^\top Q_l)$:
+\begin{equation}
+\Delta W_{\text{down}}^{(l)} = \gamma\,K_l^\top\!\left(K_l K_l^\top + \lambda I\right)^{-1}\!\Delta H_{\text{S2}\leftarrow\text{S1}}^{(l)},
+\end{equation}
+rescaled by empirical post-FFN norm ratios on post-norm architectures (Gemma-4).
+
 \section{Experimental Setup}
 We evaluate Metacog across a controlled synthetic distribution-shift testbed (\texttt{SimulatedTrapLLM}, $S=\NumSeeds$ seeds, $\TrainEps$ training episodes and $\EvalEps$ held-out shifted episodes per seed, totaling \TotalHeldOut\ held-out trajectories) and a cross-family live open-weight LLM benchmark:
 \begin{itemize}
@@ -2959,7 +3065,7 @@ Table~\ref{tab:sensitivity} and Figure~\ref{fig:sensitivity_causal}(left) show a
 \input{figures/fig_sensitivity_causal}
 """ + hf_section + wsp_section + r"""
 \section{Limitations and Future Work}
-""" + lim_first + r""". Second, \texttt{MultiActionSCM} assumes conditional ignorability given $W \in \mathbb{R}^{18}$ and local positivity; extreme off-policy shifts require continued uniform prior smoothing ($\epsilon=0.15$). Third, while Exp~7 verifies high causal leverage for tangent-plane localization and zero-regression protection under the MCP gate, frontier multi-head/rank-1 WSP synthesis (beyond scalar ablations) is needed to repair distributed multi-step reasoning defects. Extending the dual probe with modality-conditioned intercepts, counterexample-driven unit test synthesis during \textsc{Inspect}, and frontier-backed Sleep WSP rank-1 kernels is direct future work.
+""" + lim_first + r""". Second, \texttt{MultiActionSCM} assumes conditional ignorability given $W \in \mathbb{R}^{18}$ and local positivity; extreme off-policy shifts require continued uniform prior smoothing ($\epsilon=0.15$). Third, while System-2 full-trajectory nullspace MLP consolidation produces zero-regression, MCP-accepted live weight commits on Mistral-7B ($4/4$) and Qwen2.5-7B ($3/4$) that preserve unseen easy math and Docker-sandboxed code, consolidating only $2$--$5$ solved anchors does not yet generalize to held-out reasoning traps ($-2.6$~pp overall), showing that broader System-2 replay buffers are needed alongside external commit gates. Extending the dual probe with modality-conditioned intercepts, counterexample-driven unit test synthesis during \textsc{Inspect}, and larger-corpus Sleep consolidation kernels is direct future work.
 
 \section{Conclusion}
 Metacog demonstrates that grounding LLM metacognitive control in predictive-coding signals, prior-reverted Potter square-root critics, online trajectory-supervised dual hidden-state probes, cross-fitted multi-action Pearl causal inference, and Sleep-phase causal Weight-Space Programming overcomes confident-error blindness and brute-force verification cost. Validated """ + conc_live + r""", pairing $\mathrm{IG}_\theta$ and $\mathrm{IG}_s$ epistemic drives with deconfounded $\mathrm{do}$-calculus, uncorrupted counterfactual abduction, tangent-plane $\beta$-localization, and \texttt{weight\_commit\_id}-isolated MCP gating yields calibrated error detection and rational, cost-aware deliberation---while cleanly diagnosing where external verification quality and distributed weight circuits bound recovery.

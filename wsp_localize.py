@@ -197,6 +197,8 @@ def locate_transformer_components(model: torch.nn.Module) -> Dict[str, Any]:
         layer_specs.append(
             {
                 "layer_idx": l_idx,
+                "layer_module": layer,
+                "has_post_ffn_norm": hasattr(layer, "post_feedforward_layernorm"),
                 "o_proj": o_proj,
                 "o_module_name": mod_names.get(id(o_proj), f"layer_{l_idx}.o_proj"),
                 "o_param_name": param_names.get(id(o_w), f"{mod_names.get(id(o_proj), '')}.weight"),
@@ -694,4 +696,260 @@ def compute_nullspace_rank1_direction(
         "orth_ratio": float(d_norm / max(1e-9, float(np.linalg.norm(d_raw)))),
         "pass_rank": int(rank),
         "head_dim": int(head_dim),
+    }
+
+
+def _extract_all_tokens(x: torch.Tensor) -> torch.Tensor:
+    if x.ndim == 3:
+        return x[0, :, :]
+    if x.ndim == 2:
+        return x
+    return x.reshape(1, -1)
+
+
+def compute_mlp_trajectory_nullspace_consolidation(
+    model: torch.nn.Module,
+    tokenizer: Any,
+    layer_indices: Sequence[int],
+    s1_fail_prompts: Sequence[str],
+    s2_solved_prefixes: Sequence[str],
+    pass_full_texts: Sequence[str],
+    mode: str = "low_rank",
+    support_size: int = 2048,
+    ridge: float = 1e-2,
+    gamma: float = 1.0,
+    max_rel_norm: float = 0.45,
+    device: Optional[str] = None,
+    max_length: int = 1024,
+) -> Dict[str, Any]:
+    """Synthesize multi-layer mlp.down_proj rank-1 / low-rank consolidation orthogonal to all passing tokens."""
+    if not layer_indices:
+        raise ValueError("layer_indices must be non-empty")
+    if not s1_fail_prompts or len(s1_fail_prompts) != len(s2_solved_prefixes):
+        raise ValueError("s1_fail_prompts and s2_solved_prefixes must be non-empty and equal length")
+    if not pass_full_texts:
+        raise ValueError("pass_full_texts must be non-empty")
+    if mode not in ("rank1", "low_rank"):
+        raise ValueError(f"Unsupported consolidation mode '{mode}'")
+
+    comp = locate_transformer_components(model)
+    spec_by_layer = {int(s["layer_idx"]): s for s in comp["layers"]}
+    target_layers = [int(l_idx) for l_idx in layer_indices]
+    for l_idx in target_layers:
+        if l_idx not in spec_by_layer:
+            raise KeyError(f"Layer index {l_idx} not found in transformer layers")
+
+    if device is None:
+        try:
+            device_obj = next(model.parameters()).device
+        except StopIteration:
+            device_obj = torch.device("cpu")
+    else:
+        device_obj = torch.device(device)
+
+    m_pass_all: Dict[int, List[np.ndarray]] = {l: [] for l in target_layers}
+    m_pass_last: Dict[int, List[np.ndarray]] = {l: [] for l in target_layers}
+    m_fail_last: Dict[int, List[np.ndarray]] = {l: [] for l in target_layers}
+    x_s1: Dict[int, List[np.ndarray]] = {l: [] for l in target_layers}
+    x_s2: Dict[int, List[np.ndarray]] = {l: [] for l in target_layers}
+    mlp_out_s1: Dict[int, List[torch.Tensor]] = {l: [] for l in target_layers}
+
+    cur_m_all: Dict[int, np.ndarray] = {}
+    cur_m_out: Dict[int, torch.Tensor] = {}
+    cur_x_last: Dict[int, np.ndarray] = {}
+    handles: List[Any] = []
+
+    for l_idx in target_layers:
+        sp = spec_by_layer[l_idx]
+
+        def _make_down_pre(li: int):
+            def _hook(_mod: Any, inputs: Tuple[Any, ...]) -> None:
+                cur_m_all[li] = _extract_all_tokens(inputs[0]).detach().float().cpu().numpy()
+            return _hook
+
+        def _make_layer_post(li: int):
+            def _hook(_mod: Any, _inputs: Tuple[Any, ...], output: Any) -> None:
+                h_raw = output[0] if isinstance(output, tuple) else output
+                cur_x_last[li] = _extract_last_token(h_raw).detach().float().cpu().numpy()
+            return _hook
+
+        handles.append(sp["down_proj"].register_forward_pre_hook(_make_down_pre(l_idx)))
+        handles.append(sp["layer_module"].register_forward_hook(_make_layer_post(l_idx)))
+        if sp.get("has_post_ffn_norm", False):
+            def _make_down_post(li: int):
+                def _hook(_mod: Any, _inputs: Tuple[Any, ...], output: Any) -> None:
+                    h_raw = output[0] if isinstance(output, tuple) else output
+                    cur_m_out[li] = _extract_last_token(h_raw).detach().float().cpu()
+                return _hook
+            handles.append(sp["down_proj"].register_forward_hook(_make_down_post(l_idx)))
+
+    was_training = model.training
+    model.eval()
+    try:
+        for grp, texts in (
+            ("pass", pass_full_texts),
+            ("s1", s1_fail_prompts),
+            ("s2", s2_solved_prefixes),
+        ):
+            for txt in texts:
+                cur_m_all.clear()
+                cur_m_out.clear()
+                cur_x_last.clear()
+                enc = tokenizer([txt], return_tensors="pt", truncation=True, max_length=max_length)
+                if hasattr(enc, "to"):
+                    enc = enc.to(device_obj)
+                else:
+                    enc = {k: (v.to(device_obj) if isinstance(v, torch.Tensor) else v) for k, v in enc.items()}
+                with torch.inference_mode():
+                    _ = model(**enc)
+                for l_idx in target_layers:
+                    if grp == "pass":
+                        arr = cur_m_all[l_idx]
+                        m_pass_all[l_idx].append(arr)
+                        m_pass_last[l_idx].append(arr[-1])
+                    elif grp == "s1":
+                        arr = cur_m_all[l_idx]
+                        m_fail_last[l_idx].append(arr[-1])
+                        x_s1[l_idx].append(cur_x_last[l_idx])
+                        if l_idx in cur_m_out:
+                            mlp_out_s1[l_idx].append(cur_m_out[l_idx])
+                    else:
+                        x_s2[l_idx].append(cur_x_last[l_idx])
+    finally:
+        for h in handles:
+            h.remove()
+        if was_training:
+            model.train()
+
+    ops: List[Dict[str, Any]] = []
+    max_leak = 0.0
+    total_pass_tokens = 0
+    support_used = 0
+    layer_scale = float(gamma) / float(len(target_layers))
+    n_s2 = len(s1_fail_prompts)
+
+    for l_idx in target_layers:
+        sp = spec_by_layer[l_idx]
+        mlp_dim = int(sp["mlp_dim"])
+        down_trans = bool(sp["down_transposed"])
+        down_pname = str(sp["down_param_name"])
+        base_fro = float(sp["down_proj"].weight.detach().float().norm(p=2).item())
+
+        M_pa = np.concatenate(m_pass_all[l_idx], axis=0).astype(np.float64)
+        M_pl = np.stack(m_pass_last[l_idx], axis=0).astype(np.float64)
+        M_fl = np.stack(m_fail_last[l_idx], axis=0).astype(np.float64)
+        X1 = np.stack(x_s1[l_idx], axis=0).astype(np.float64)
+        X2 = np.stack(x_s2[l_idx], axis=0).astype(np.float64)
+
+        T_pass = int(M_pa.shape[0])
+        total_pass_tokens = max(total_pass_tokens, T_pass)
+        M_sup = min(mlp_dim, max(int(support_size), min(mlp_dim, min(4096, T_pass + 256))))
+        support_used = max(support_used, M_sup)
+
+        diff_scores = np.abs(np.mean(M_fl, axis=0) - np.mean(M_pl, axis=0))
+        if M_sup < mlp_dim:
+            S_idx = np.sort(np.argpartition(-diff_scores, M_sup)[:M_sup])
+        else:
+            S_idx = np.arange(mlp_dim, dtype=np.int64)
+
+        A_sub = M_pa[:, S_idx]
+        _, s_vals, vt = np.linalg.svd(A_sub, full_matrices=False)
+        rank = int(np.sum(s_vals > (1e-5 * float(s_vals[0])))) if len(s_vals) and s_vals[0] > 0.0 else 0
+        rank = min(rank, max(0, M_sup - min(64, max(1, M_sup // 4))))
+        Q = vt[:rank]
+
+        delta_h = X2 - X1
+        if sp.get("has_post_ffn_norm", False) and mlp_out_s1[l_idx]:
+            pnorm_mod = sp["layer_module"].post_feedforward_layernorm
+            pnorm_params = list(pnorm_mod.parameters())
+            pn_dev = pnorm_params[0].device if pnorm_params else device_obj
+            pn_dt = pnorm_params[0].dtype if pnorm_params else torch.float32
+            with torch.inference_mode():
+                m_stack = torch.stack(mlp_out_s1[l_idx], dim=0).to(device=pn_dev, dtype=pn_dt)
+                n_out = pnorm_mod(m_stack)
+                n_out_t = n_out[0] if isinstance(n_out, tuple) else n_out
+                raw_norm = float(m_stack.float().norm(dim=-1).mean().item())
+                post_norm = float(n_out_t.float().norm(dim=-1).mean().item())
+                post_ratio = raw_norm / max(1e-6, post_norm)
+            delta_h = delta_h * min(10.0, max(0.1, post_ratio))
+
+        if mode == "rank1":
+            d_raw = np.mean(M_fl[:, S_idx], axis=0) - np.mean(M_pl[:, S_idx], axis=0)
+            d_orth = d_raw - Q.T @ (Q @ d_raw) if rank > 0 else d_raw.copy()
+            d_norm = float(np.linalg.norm(d_orth))
+            if d_norm < 1e-10:
+                d_orth = d_raw
+                d_norm = max(1e-9, float(np.linalg.norm(d_orth)))
+            v_sub = d_orth / d_norm
+            f_proj = float(np.mean(M_fl[:, S_idx] @ v_sub))
+            if f_proj < 0.0:
+                v_sub = -v_sub
+                f_proj = -f_proj
+
+            mean_dh = np.mean(delta_h, axis=0)
+            dh_norm = float(np.linalg.norm(mean_dh))
+            u_hat = (mean_dh / max(1e-9, dh_norm)).astype(np.float32)
+            eta = layer_scale * dh_norm / max(1e-6, f_proj)
+            max_eta = float(max_rel_norm) * base_fro
+            if abs(eta) > max_eta:
+                eta = math.copysign(max_eta, eta)
+
+            leak = float(np.max(np.abs(A_sub @ v_sub))) if T_pass > 0 else 0.0
+            max_leak = max(max_leak, leak)
+
+            v_full = np.zeros(mlp_dim, dtype=np.float32)
+            v_full[S_idx] = v_sub.astype(np.float32)
+            u_op, v_op = (v_full, u_hat) if down_trans else (u_hat, v_full)
+            ops.append({
+                "op": "rank1_update",
+                "param_name": down_pname,
+                "u": u_op.tolist(),
+                "v": v_op.tolist(),
+                "eta": float(eta),
+            })
+        else:
+            M_f_sub = M_fl[:, S_idx]
+            K_orth = M_f_sub - (M_f_sub @ Q.T) @ Q if rank > 0 else M_f_sub.copy()
+            G = K_orth @ K_orth.T
+            lam = float(ridge) * max(1e-6, float(np.trace(G)) / max(1, n_s2))
+            W_coeff = np.linalg.solve(G + lam * np.eye(n_s2, dtype=np.float64), layer_scale * delta_h)
+
+            # Exact Frobenius norm ||W_coeff^T @ K_orth||_F = sqrt(trace((W_coeff @ W_coeff^T) (K_orth @ K_orth^T)))
+            gram_w = W_coeff @ W_coeff.T
+            gram_k = K_orth @ K_orth.T
+            frob_sq = max(0.0, float(np.sum(gram_w * gram_k)))
+            frob = math.sqrt(frob_sq)
+            max_frob = float(max_rel_norm) * base_fro
+            if frob > max_frob and frob > 1e-12:
+                W_coeff = W_coeff * (max_frob / frob)
+
+            for i_s in range(n_s2):
+                k_row = K_orth[i_s]
+                kn = float(np.linalg.norm(k_row))
+                if kn < 1e-12:
+                    continue
+                k_unit = k_row / kn
+                leak = float(np.max(np.abs(A_sub @ k_unit))) if T_pass > 0 else 0.0
+                max_leak = max(max_leak, leak)
+
+                v_full = np.zeros(mlp_dim, dtype=np.float32)
+                v_full[S_idx] = k_row.astype(np.float32)
+                u_vec = W_coeff[i_s].astype(np.float32)
+                u_op, v_op = (v_full, u_vec) if down_trans else (u_vec, v_full)
+                ops.append({
+                    "op": "rank1_update",
+                    "param_name": down_pname,
+                    "u": u_op.tolist(),
+                    "v": v_op.tolist(),
+                    "eta": 1.0,
+                })
+
+    return {
+        "ops": ops,
+        "layer_indices": target_layers,
+        "mode": mode,
+        "n_s2": n_s2,
+        "n_pass_tokens": total_pass_tokens,
+        "support_size": support_used,
+        "max_pass_orth_leak": float(max_leak),
     }

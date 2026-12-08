@@ -32,8 +32,10 @@ from live_bench import _bootstrap_auroc, build_live_test_tasks, build_live_train
 from wake_sleep import WakeSleepOrchestrator
 from wsp_kernel import CausalCommitGate, WeightOp, WeightPatchSpec, WeightSpaceKernel
 from wsp_localize import (
+    compute_mlp_trajectory_nullspace_consolidation,
     compute_nullspace_rank1_direction,
     compute_tangent_gradient,
+    extract_unit_hidden_states,
     fit_cluster_probe,
     locate_transformer_components,
     localize_beta_attribution,
@@ -129,11 +131,11 @@ def _naive_linear_head_scores(
     return out
 
 
-def _measure_test_math_prefill(
+def _measure_test_prefill(
     backend: TransformersLLMBackend,
     prompts_fmt: Sequence[str],
-    beta_math: np.ndarray,
-    h_mean_math: np.ndarray,
+    beta_vec: np.ndarray,
+    h_mean_vec: np.ndarray,
     max_length: int = 1024,
 ) -> Dict[str, Any]:
     comp = locate_transformer_components(backend.model)
@@ -163,7 +165,7 @@ def _measure_test_math_prefill(
             margin = float((top2[0] - top2[1]).item())
             h_raw = cap_h[0][0].numpy().astype(np.float64)
             h_u = h_raw / max(1e-9, float(np.linalg.norm(h_raw)))
-            sc = float(np.dot(beta_math, h_u - h_mean_math))
+            sc = float(np.dot(beta_vec, h_u - h_mean_vec))
             scores.append(sc)
             margins.append(margin)
             ents.append(ent)
@@ -176,7 +178,111 @@ def _measure_test_math_prefill(
     }
 
 
-def _eval_greedy_math_task(backend: TransformersLLMBackend, task: Any) -> Tuple[bool, float]:
+def _eval_perturbation_contrast(
+    model_name: str,
+    modality_label: str,
+    backend: TransformersLLMBackend,
+    kernel: WeightSpaceKernel,
+    layers: Sequence[Dict[str, Any]],
+    layer_map: Dict[int, Dict[str, Any]],
+    top4_heads: Sequence[Any],
+    prompts_fmt: Sequence[str],
+    beta_vec: np.ndarray,
+    h_mean_vec: np.ndarray,
+    seed: int,
+    seed_offset: int,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    base_te = _measure_test_prefill(backend, prompts_fmt, beta_vec, h_mean_vec)
+    top4_ops = [
+        WeightOp(
+            op="scale_head",
+            param_name=h.param_name,
+            head_idx=h.index,
+            num_heads=layer_map[h.layer_idx]["num_heads"],
+            head_dim=layer_map[h.layer_idx]["head_dim"],
+            transposed=layer_map[h.layer_idx]["o_transposed"],
+            scale=0.0,
+        )
+        for h in top4_heads
+    ]
+    top4_spec = WeightPatchSpec(
+        description=f"ablate top-4 train-{modality_label} beta-attributed heads",
+        ops=top4_ops,
+        max_param_frac=0.02,
+        max_rel_norm=1.0,
+    )
+    top4_stage = kernel.stage_patch(top4_spec)
+    try:
+        top4_te = _measure_test_prefill(backend, prompts_fmt, beta_vec, h_mean_vec)
+    finally:
+        kernel.rollback_staged()
+
+    top4_dprobe = float(np.mean(np.abs(top4_te["scores"] - base_te["scores"])))
+    top4_dprobe_signed = float(np.mean(top4_te["scores"] - base_te["scores"]))
+    top4_dmargin = float(np.mean(np.abs(top4_te["margins"] - base_te["margins"])))
+    top4_dent = float(np.mean(np.abs(top4_te["ents"] - base_te["ents"])))
+
+    all_head_pairs = [
+        (int(s["layer_idx"]), h_i)
+        for s in layers
+        for h_i in range(int(s["num_heads"]))
+    ]
+    top4_set = {(h.layer_idx, h.index) for h in top4_heads}
+    rand_pool = [p for p in all_head_pairs if p not in top4_set]
+    rand_dprobes, rand_dmargins, rand_dents = [], [], []
+    for r_i in range(3):
+        rng = np.random.default_rng(seed + seed_offset + r_i)
+        chosen_idx = rng.choice(len(rand_pool), size=min(4, len(rand_pool)), replace=False)
+        r_ops = [
+            WeightOp(
+                op="scale_head",
+                param_name=layer_map[rand_pool[int(ci)][0]]["o_param_name"],
+                head_idx=rand_pool[int(ci)][1],
+                num_heads=layer_map[rand_pool[int(ci)][0]]["num_heads"],
+                head_dim=layer_map[rand_pool[int(ci)][0]]["head_dim"],
+                transposed=layer_map[rand_pool[int(ci)][0]]["o_transposed"],
+                scale=0.0,
+            )
+            for ci in chosen_idx
+        ]
+        kernel.stage_patch(WeightPatchSpec(description=f"random-4 {modality_label} seed {r_i}", ops=r_ops, max_param_frac=0.02, max_rel_norm=1.0))
+        try:
+            r_te = _measure_test_prefill(backend, prompts_fmt, beta_vec, h_mean_vec)
+        finally:
+            kernel.rollback_staged()
+        rand_dprobes.append(float(np.mean(np.abs(r_te["scores"] - base_te["scores"]))))
+        rand_dmargins.append(float(np.mean(np.abs(r_te["margins"] - base_te["margins"]))))
+        rand_dents.append(float(np.mean(np.abs(r_te["ents"] - base_te["ents"]))))
+
+    rand_dp_mean = float(np.mean(rand_dprobes))
+    rand_dm_mean = float(np.mean(rand_dmargins))
+    lev_probe = top4_dprobe / max(1e-9, rand_dp_mean)
+    lev_margin = top4_dmargin / max(1e-9, rand_dm_mean)
+    summary = {
+        "n_test": len(prompts_fmt),
+        "top4_heads": [f"L{h.layer_idx}.H{h.index}" for h in top4_heads],
+        "top4_param_frac": float(top4_stage["modified_param_frac"]),
+        "top4_abs_delta_probe": top4_dprobe,
+        "top4_signed_delta_probe": top4_dprobe_signed,
+        "top4_abs_delta_margin": top4_dmargin,
+        "top4_abs_delta_entropy": top4_dent,
+        "rand4_abs_delta_probe": rand_dp_mean,
+        "rand4_abs_delta_probe_sd": float(np.std(rand_dprobes)),
+        "rand4_abs_delta_margin": rand_dm_mean,
+        "rand4_abs_delta_entropy": float(np.mean(rand_dents)),
+        "causal_leverage_probe": float(lev_probe),
+        "causal_leverage_margin": float(lev_margin),
+    }
+    print(
+        f"[WSP-Perturb {model_name} | {modality_label}] Top4 |dProbe|={top4_dprobe:.4f} vs Rand4={rand_dp_mean:.4f} "
+        f"(leverage={lev_probe:.2f}x) | Top4 |dMargin|={top4_dmargin:.4f} vs Rand4={rand_dm_mean:.4f} "
+        f"(leverage={lev_margin:.2f}x)",
+        flush=True,
+    )
+    return summary, base_te
+
+
+def _eval_greedy_task(backend: TransformersLLMBackend, task: Any) -> Tuple[bool, float]:
     init_out = backend.reset_episode(
         task.prompt,
         verifier_fn=task.inspect_fn,
@@ -205,6 +311,7 @@ def run_wsp_benchmark(
     train_tasks = {t.name: t for t in build_live_train_tasks()}
     test_tasks = build_live_test_tasks()
     test_math_tasks = [t for t in test_tasks if "FINAL:" in t.prompt]
+    test_code_tasks = [t for t in test_tasks if "FINAL:" not in t.prompt]
 
     agent_probe = ActiveInferenceAgent.load(ckpt_path)
     backend = TransformersLLMBackend(model_name=model_name, max_new_tokens=384, seed=seed, dtype="auto")
@@ -284,108 +391,44 @@ def run_wsp_benchmark(
         with tempfile.TemporaryDirectory() as tmp_wsp:
             kernel = WeightSpaceKernel(backend.model, store_dir=tmp_wsp, max_param_frac=0.02, max_rel_norm=1.0)
 
-            # 2. Held-Out Causal Perturbation Contrast on Unseen Test Math (n=38)
+            # 2. Held-Out Causal Perturbation Contrast on Unseen Test Math (n=38) and Test Code (n=30)
             te_math_prompts = [_format_step0_prompt(backend, t.prompt, False) for t in test_math_tasks]
             te_math_wrong = [
                 bool(test_cache.get(t.name, {}).get("step0", {}).get("step0_wrong", False))
                 for t in test_math_tasks
             ]
-            base_te = _measure_test_math_prefill(
-                backend, te_math_prompts, beta_by_mod["math"], hmean_by_mod["math"]
+            perturbation_res, base_te = _eval_perturbation_contrast(
+                model_name=model_name,
+                modality_label="math",
+                backend=backend,
+                kernel=kernel,
+                layers=layers,
+                layer_map=layer_map,
+                top4_heads=tan_reports["math"].top_heads[:4],
+                prompts_fmt=te_math_prompts,
+                beta_vec=beta_by_mod["math"],
+                h_mean_vec=hmean_by_mod["math"],
+                seed=seed,
+                seed_offset=101,
             )
+            perturbation_res["n_test_math"] = len(test_math_tasks)
 
-            top4_heads = tan_reports["math"].top_heads[:4]
-            top4_ops = [
-                WeightOp(
-                    op="scale_head",
-                    param_name=h.param_name,
-                    head_idx=h.index,
-                    num_heads=layer_map[h.layer_idx]["num_heads"],
-                    head_dim=layer_map[h.layer_idx]["head_dim"],
-                    transposed=layer_map[h.layer_idx]["o_transposed"],
-                    scale=0.0,
-                )
-                for h in top4_heads
-            ]
-            top4_spec = WeightPatchSpec(
-                description="ablate top-4 train-math beta-attributed heads",
-                ops=top4_ops,
-                max_param_frac=0.02,
-                max_rel_norm=1.0,
+            te_code_prompts = [_format_step0_prompt(backend, t.prompt, True) for t in test_code_tasks]
+            perturbation_code_res, _ = _eval_perturbation_contrast(
+                model_name=model_name,
+                modality_label="code",
+                backend=backend,
+                kernel=kernel,
+                layers=layers,
+                layer_map=layer_map,
+                top4_heads=tan_reports["code"].top_heads[:4],
+                prompts_fmt=te_code_prompts,
+                beta_vec=beta_by_mod["code"],
+                h_mean_vec=hmean_by_mod["code"],
+                seed=seed,
+                seed_offset=201,
             )
-            top4_stage = kernel.stage_patch(top4_spec)
-            try:
-                top4_te = _measure_test_math_prefill(
-                    backend, te_math_prompts, beta_by_mod["math"], hmean_by_mod["math"]
-                )
-            finally:
-                kernel.rollback_staged()
-
-            top4_dprobe = float(np.mean(np.abs(top4_te["scores"] - base_te["scores"])))
-            top4_dprobe_signed = float(np.mean(top4_te["scores"] - base_te["scores"]))
-            top4_dmargin = float(np.mean(np.abs(top4_te["margins"] - base_te["margins"])))
-            top4_dent = float(np.mean(np.abs(top4_te["ents"] - base_te["ents"])))
-
-            # 4 Matched Random Heads across 3 deterministic seeds
-            all_head_pairs = [
-                (int(s["layer_idx"]), h_i)
-                for s in layers
-                for h_i in range(int(s["num_heads"]))
-            ]
-            top4_set = {(h.layer_idx, h.index) for h in top4_heads}
-            rand_pool = [p for p in all_head_pairs if p not in top4_set]
-            rand_dprobes, rand_dmargins, rand_dents = [], [], []
-            for r_i in range(3):
-                rng = np.random.default_rng(seed + 101 + r_i)
-                chosen_idx = rng.choice(len(rand_pool), size=min(4, len(rand_pool)), replace=False)
-                r_ops = [
-                    WeightOp(
-                        op="scale_head",
-                        param_name=layer_map[rand_pool[int(ci)][0]]["o_param_name"],
-                        head_idx=rand_pool[int(ci)][1],
-                        num_heads=layer_map[rand_pool[int(ci)][0]]["num_heads"],
-                        head_dim=layer_map[rand_pool[int(ci)][0]]["head_dim"],
-                        transposed=layer_map[rand_pool[int(ci)][0]]["o_transposed"],
-                        scale=0.0,
-                    )
-                    for ci in chosen_idx
-                ]
-                kernel.stage_patch(WeightPatchSpec(description=f"random-4 seed {r_i}", ops=r_ops, max_param_frac=0.02, max_rel_norm=1.0))
-                try:
-                    r_te = _measure_test_math_prefill(
-                        backend, te_math_prompts, beta_by_mod["math"], hmean_by_mod["math"]
-                    )
-                finally:
-                    kernel.rollback_staged()
-                rand_dprobes.append(float(np.mean(np.abs(r_te["scores"] - base_te["scores"]))))
-                rand_dmargins.append(float(np.mean(np.abs(r_te["margins"] - base_te["margins"]))))
-                rand_dents.append(float(np.mean(np.abs(r_te["ents"] - base_te["ents"]))))
-
-            rand_dp_mean = float(np.mean(rand_dprobes))
-            rand_dm_mean = float(np.mean(rand_dmargins))
-            leverage_probe = top4_dprobe / max(1e-9, rand_dp_mean)
-            leverage_margin = top4_dmargin / max(1e-9, rand_dm_mean)
-            perturbation_res = {
-                "n_test_math": len(test_math_tasks),
-                "top4_heads": [f"L{h.layer_idx}.H{h.index}" for h in top4_heads],
-                "top4_param_frac": float(top4_stage["modified_param_frac"]),
-                "top4_abs_delta_probe": top4_dprobe,
-                "top4_signed_delta_probe": top4_dprobe_signed,
-                "top4_abs_delta_margin": top4_dmargin,
-                "top4_abs_delta_entropy": top4_dent,
-                "rand4_abs_delta_probe": rand_dp_mean,
-                "rand4_abs_delta_probe_sd": float(np.std(rand_dprobes)),
-                "rand4_abs_delta_margin": rand_dm_mean,
-                "rand4_abs_delta_entropy": float(np.mean(rand_dents)),
-                "causal_leverage_probe": float(leverage_probe),
-                "causal_leverage_margin": float(leverage_margin),
-            }
-            print(
-                f"[WSP-Perturb {model_name}] Top4 |dProbe|={top4_dprobe:.4f} vs Rand4={rand_dp_mean:.4f} "
-                f"(leverage={leverage_probe:.2f}x) | Top4 |dMargin|={top4_dmargin:.4f} vs Rand4={rand_dm_mean:.4f} "
-                f"(leverage={leverage_margin:.2f}x)",
-                flush=True,
-            )
+            perturbation_code_res["n_test_code"] = len(test_code_tasks)
 
             # 3. Live Sleep-Phase MCP Surgical Gate Sweep (Train-Gated -> Unseen Test Evaluated)
             train_math_tasks = [train_tasks[r["name"]] for r in train_recs if not bool(r.get("is_code", False))]
@@ -398,7 +441,7 @@ def run_wsp_benchmark(
                 backend=backend,
                 kernel=kernel,
                 gate=gate,
-                eval_fn=lambda t: _eval_greedy_math_task(backend, t),
+                eval_fn=lambda t: _eval_greedy_task(backend, t),
                 failure_tasks=train_fail_math,
                 regression_tasks=train_reg_math,
                 recalibration_tasks=train_math_tasks[:8],
@@ -495,6 +538,110 @@ def run_wsp_benchmark(
                         },
                     ))
 
+            # Full-trajectory nullspace MLP System-2 -> System-1 consolidation candidates
+            pass_full_texts: List[str] = []
+            for t in train_reg_math:
+                _eval_greedy_task(backend, t)
+                pass_full_texts.append(_format_step0_prompt(backend, t.prompt, False) + backend.current_draft)
+
+            s2_sys = (
+                "Solve the problem carefully step by step, checking for intuitive traps or edge cases. "
+                "End with a line of the exact form: FINAL: <number>"
+            )
+            s1_s2_fail_prompts: List[str] = []
+            s2_solved_prefixes: List[str] = []
+            for t in train_fail_math:
+                out_s2 = backend._generate_and_measure(
+                    t.prompt,
+                    temperature=0.0,
+                    update_draft=True,
+                    max_tokens_override=384,
+                    action_label="s2_consolidate",
+                    system_override=s2_sys,
+                )
+                resp_s2 = out_s2.text
+                if bool(t.grade_fn(resp_s2, resp_s2)):
+                    pos_fin = resp_s2.rfind("FINAL:")
+                    if pos_fin >= 0:
+                        s2_msgs = [{"role": "system", "content": s2_sys}, {"role": "user", "content": t.prompt}]
+                        s2_fmt = backend._format_chat_messages(s2_msgs, fallback_suffix="Response:")
+                        s2_prefix = s2_fmt + resp_s2[: pos_fin + len("FINAL:")] + " "
+                        s1_s2_fail_prompts.append(_format_step0_prompt(backend, t.prompt, False))
+                        s2_solved_prefixes.append(s2_prefix)
+            print(
+                f"[WSP-S2 {model_name}] Wake S2 solved {len(s1_s2_fail_prompts)}/{len(train_fail_math)} "
+                f"train-fail math tasks (pass_full={len(pass_full_texts)})",
+                flush=True,
+            )
+
+            n_s2_solved = len(s1_s2_fail_prompts)
+            mlp_traj_orth_leaks: List[float] = []
+            if n_s2_solved >= 1 and pass_full_texts:
+                upper_start = (2 * len(layers)) // 3
+                mlp_totals = math_rep.layer_mlp_abs_totals
+                upper_ranked = sorted(
+                    range(upper_start, len(layers)),
+                    key=lambda idx: float(mlp_totals[idx]) if idx < len(mlp_totals) else 0.0,
+                    reverse=True,
+                )
+                l_top1 = [int(layers[upper_ranked[0]]["layer_idx"])]
+                l_top2 = sorted(int(layers[idx]["layer_idx"]) for idx in upper_ranked[:2])
+
+                for gamma_r1 in (0.5, 1.0, 1.5):
+                    con_r1 = compute_mlp_trajectory_nullspace_consolidation(
+                        model=backend.model,
+                        tokenizer=backend.tokenizer,
+                        layer_indices=l_top2,
+                        s1_fail_prompts=s1_s2_fail_prompts,
+                        s2_solved_prefixes=s2_solved_prefixes,
+                        pass_full_texts=pass_full_texts,
+                        mode="rank1",
+                        support_size=2048,
+                        gamma=gamma_r1,
+                        max_rel_norm=0.45,
+                        device=str(backend.device),
+                        max_length=1024,
+                    )
+                    mlp_traj_orth_leaks.append(float(con_r1["max_pass_orth_leak"]))
+                    cand_specs.append((
+                        f"mlp_traj_r1_top2_g{gamma_r1}",
+                        "mlp_traj_null_r1",
+                        {
+                            "description": f"Multi-layer trajectory-nullspace rank1 S2->S1 (layers={l_top2}, gamma={gamma_r1})",
+                            "ops": con_r1["ops"],
+                            "max_param_frac": 0.02,
+                            "max_rel_norm": 0.50,
+                        },
+                    ))
+
+                for tag_l, target_ls in (("top1", l_top1), ("top2", l_top2)):
+                    for gamma_lr in (0.75, 1.0):
+                        con_lr = compute_mlp_trajectory_nullspace_consolidation(
+                            model=backend.model,
+                            tokenizer=backend.tokenizer,
+                            layer_indices=target_ls,
+                            s1_fail_prompts=s1_s2_fail_prompts,
+                            s2_solved_prefixes=s2_solved_prefixes,
+                            pass_full_texts=pass_full_texts,
+                            mode="low_rank",
+                            support_size=2048,
+                            gamma=gamma_lr,
+                            max_rel_norm=0.45,
+                            device=str(backend.device),
+                            max_length=1024,
+                        )
+                        mlp_traj_orth_leaks.append(float(con_lr["max_pass_orth_leak"]))
+                        cand_specs.append((
+                            f"mlp_traj_lr_{tag_l}_g{gamma_lr}",
+                            "mlp_traj_null_lowrank",
+                            {
+                                "description": f"Multi-layer trajectory-nullspace low-rank S2->S1 (layers={target_ls}, gamma={gamma_lr})",
+                                "ops": con_lr["ops"],
+                                "max_param_frac": 0.02,
+                                "max_rel_norm": 0.50,
+                            },
+                        ))
+
             srv = WSPMCPServer(orch, host="127.0.0.1", port=0)
             host, port = srv.start_background()
             n_accepted = 0
@@ -503,6 +650,8 @@ def run_wsp_benchmark(
             fam_counts: Dict[str, Dict[str, int]] = {
                 "scalar": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
                 "nullspace_rank1": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
+                "mlp_traj_null_r1": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
+                "mlp_traj_null_lowrank": {"n_candidates": 0, "n_accepted": 0, "n_rejected_regression": 0, "n_rejected_no_gain": 0},
             }
             cand_outcomes: List[Dict[str, Any]] = []
             best_accepted: Optional[Tuple[float, str, Dict[str, Any]]] = None
@@ -512,7 +661,7 @@ def run_wsp_benchmark(
             # Measure unseen Test Math baseline accuracy & entropy AUROC before any commit
             base_te_solved = []
             for t in test_math_tasks:
-                ok, _ = _eval_greedy_math_task(backend, t)
+                ok, _ = _eval_greedy_task(backend, t)
                 base_te_solved.append(ok)
             base_te_acc = float(sum(base_te_solved) / len(test_math_tasks))
             base_te_trap = float(sum(ok for ok, t in zip(base_te_solved, test_math_tasks) if t.is_trap) / max(1, sum(1 for t in test_math_tasks if t.is_trap)))
@@ -523,6 +672,10 @@ def run_wsp_benchmark(
             after_te_trap = base_te_trap
             after_te_easy = base_te_easy
             after_ent_auc = base_ent_auc
+            base_te_code_acc: Optional[float] = None
+            after_te_code_acc: Optional[float] = None
+            unflushed_post_auroc: Optional[float] = None
+            recal_post_auroc: Optional[float] = None
             rollback_exact = True
 
             try:
@@ -580,20 +733,49 @@ def run_wsp_benchmark(
 
                     after_te_solved = []
                     for t in test_math_tasks:
-                        ok, _ = _eval_greedy_math_task(backend, t)
+                        ok, _ = _eval_greedy_task(backend, t)
                         after_te_solved.append(ok)
                     after_te_acc = float(sum(after_te_solved) / len(test_math_tasks))
                     after_te_trap = float(sum(ok for ok, t in zip(after_te_solved, test_math_tasks) if t.is_trap) / max(1, sum(1 for t in test_math_tasks if t.is_trap)))
                     after_te_easy = float(sum(ok for ok, t in zip(after_te_solved, test_math_tasks) if not t.is_trap) / max(1, sum(1 for t in test_math_tasks if not t.is_trap)))
-                    after_prefill = _measure_test_math_prefill(backend, te_math_prompts, beta_by_mod["math"], hmean_by_mod["math"])
-                    after_ent_auc, _, _, _ = _bootstrap_auroc(te_math_wrong, after_prefill["ents"].tolist(), n_boot=500, seed=seed)
+                    after_prefill = _measure_test_prefill(backend, te_math_prompts, beta_by_mod["math"], hmean_by_mod["math"])
+                    post_math_wrong = [not ok for ok in after_te_solved]
+                    after_ent_auc, _, _, _ = _bootstrap_auroc(post_math_wrong, after_prefill["ents"].tolist(), n_boot=500, seed=seed)
+                    if 0 < sum(post_math_wrong) < len(post_math_wrong):
+                        unflushed_post_auroc, _, _, _ = _bootstrap_auroc(post_math_wrong, after_prefill["scores"].tolist(), n_boot=500, seed=seed)
 
-                    # Verify rollback returns model bit-for-bit to base snapshots
+                        # Recalibrated post-commit probe fit strictly on post-commit train math outcomes
+                        tr_post_h_fail: List[np.ndarray] = []
+                        tr_post_h_pass: List[np.ndarray] = []
+                        for tr_m in train_math_tasks:
+                            tr_ok, _ = _eval_greedy_task(backend, tr_m)
+                            h_tr = extract_unit_hidden_states(
+                                backend.model,
+                                backend.tokenizer,
+                                [_format_step0_prompt(backend, tr_m.prompt, False)],
+                                device=str(backend.device),
+                                max_length=1024,
+                            )[0]
+                            if tr_ok:
+                                tr_post_h_pass.append(h_tr)
+                            else:
+                                tr_post_h_fail.append(h_tr)
+                        if len(tr_post_h_fail) >= 2 and len(tr_post_h_pass) >= 2:
+                            b_post, hm_post, _ = fit_cluster_probe(tr_post_h_fail, tr_post_h_pass)
+                            post_recal_pre = _measure_test_prefill(backend, te_math_prompts, b_post, hm_post)
+                            recal_post_auroc, _, _, _ = _bootstrap_auroc(post_math_wrong, post_recal_pre["scores"].tolist(), n_boot=500, seed=seed)
+
+                    # Evaluate unseen Test Code under committed weights, then roll back to base and verify exact restoration + paired Code baseline
+                    after_code_solved = [_eval_greedy_task(backend, tc)[0] for tc in test_code_tasks]
+                    after_te_code_acc = float(sum(after_code_solved) / max(1, len(test_code_tasks)))
+
                     client.call_tool("wsp_rollback", {"commit_id": "base"})
                     p_map = dict(backend.model.named_parameters())
                     for p_name, base_snap in kernel._base_snapshots.items():
                         if not torch.equal(p_map[p_name].detach(), base_snap.to(p_map[p_name].device)):
                             rollback_exact = False
+                    base_code_solved = [_eval_greedy_task(backend, tc)[0] for tc in test_code_tasks]
+                    base_te_code_acc = float(sum(base_code_solved) / max(1, len(test_code_tasks)))
             finally:
                 srv.stop()
 
@@ -605,9 +787,11 @@ def run_wsp_benchmark(
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "localization": loc_results,
             "causal_perturbation": perturbation_res,
+            "causal_perturbation_code": perturbation_code_res,
             "mcp_gate_sweep": {
                 "n_train_fail_math": len(train_fail_math),
                 "n_train_reg_math": len(train_reg_math),
+                "n_s2_solved_train_fail": n_s2_solved,
                 "n_candidates": len(cand_specs),
                 "n_accepted": n_accepted,
                 "n_rejected_regression": n_rej_reg,
@@ -616,6 +800,11 @@ def run_wsp_benchmark(
                 "nullspace_rank1": {
                     **fam_counts["nullspace_rank1"],
                     "max_pass_orth_leak": float(max(r1_orth_leaks, default=0.0)),
+                },
+                "mlp_traj_null_r1": fam_counts["mlp_traj_null_r1"],
+                "mlp_traj_null_lowrank": {
+                    **fam_counts["mlp_traj_null_lowrank"],
+                    "max_pass_orth_leak": float(max(mlp_traj_orth_leaks, default=0.0)),
                 },
                 "committed": committed,
                 "commit_id": commit_id,
@@ -627,8 +816,12 @@ def run_wsp_benchmark(
                 "test_math_trap_after": after_te_trap,
                 "test_math_easy_before": base_te_easy,
                 "test_math_easy_after": after_te_easy,
+                "test_code_acc_before": base_te_code_acc,
+                "test_code_acc_after": after_te_code_acc,
                 "test_ent_auroc_before": base_ent_auc,
                 "test_ent_auroc_after": after_ent_auc,
+                "unflushed_post_commit_auroc": unflushed_post_auroc,
+                "recalibrated_post_commit_auroc": recal_post_auroc,
                 "candidates": cand_outcomes,
             },
         }

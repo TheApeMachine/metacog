@@ -3,7 +3,7 @@
   "hidden_dim": 3840,
   "num_layers": 48,
   "total_heads": 768,
-  "timestamp": "2026-12-08T09:18:07.517592+00:00",
+  "timestamp": "2026-12-08T10:34:45.782434+00:00",
   "localization": {
     "math": {
       "n_fail": 9,
@@ -391,7 +391,7 @@
     }
   },
   "causal_perturbation": {
-    "n_test_math": 38,
+    "n_test": 38,
     "top4_heads": [
       "L4.H8",
       "L9.H4",
@@ -408,15 +408,38 @@
     "rand4_abs_delta_margin": 0.08857431223517971,
     "rand4_abs_delta_entropy": 0.06386254165268238,
     "causal_leverage_probe": 2.1628785614069947,
-    "causal_leverage_margin": 1.6036261141790789
+    "causal_leverage_margin": 1.6036261141790789,
+    "n_test_math": 38
+  },
+  "causal_perturbation_code": {
+    "n_test": 30,
+    "top4_heads": [
+      "L27.H5",
+      "L8.H8",
+      "L47.H11",
+      "L23.H2"
+    ],
+    "top4_param_frac": 0.0004931750058907014,
+    "top4_abs_delta_probe": 0.01728465867601221,
+    "top4_signed_delta_probe": 0.015750122691918843,
+    "top4_abs_delta_margin": 1.1126200358072917e-07,
+    "top4_abs_delta_entropy": 6.58513880580358e-07,
+    "rand4_abs_delta_probe": 0.01572669939960269,
+    "rand4_abs_delta_probe_sd": 0.005990362183505802,
+    "rand4_abs_delta_margin": 1.3245476616753473e-07,
+    "rand4_abs_delta_entropy": 1.314430933361008e-06,
+    "causal_leverage_probe": 1.0990646057906388,
+    "causal_leverage_margin": 0.84,
+    "n_test_code": 30
   },
   "mcp_gate_sweep": {
     "n_train_fail_math": 9,
     "n_train_reg_math": 15,
-    "n_candidates": 14,
+    "n_s2_solved_train_fail": 2,
+    "n_candidates": 21,
     "n_accepted": 0,
     "n_rejected_regression": 11,
-    "n_rejected_no_gain": 3,
+    "n_rejected_no_gain": 10,
     "scalar": {
       "n_candidates": 8,
       "n_accepted": 0,
@@ -430,6 +453,19 @@
       "n_rejected_no_gain": 2,
       "max_pass_orth_leak": 1.7208456881689926e-15
     },
+    "mlp_traj_null_r1": {
+      "n_candidates": 3,
+      "n_accepted": 0,
+      "n_rejected_regression": 0,
+      "n_rejected_no_gain": 3
+    },
+    "mlp_traj_null_lowrank": {
+      "n_candidates": 4,
+      "n_accepted": 0,
+      "n_rejected_regression": 0,
+      "n_rejected_no_gain": 4,
+      "max_pass_orth_leak": 6.903164021312969e-13
+    },
     "committed": false,
     "commit_id": "base",
     "best_candidate_name": null,
@@ -440,8 +476,12 @@
     "test_math_trap_after": 0.2727272727272727,
     "test_math_easy_before": 0.875,
     "test_math_easy_after": 0.875,
+    "test_code_acc_before": null,
+    "test_code_acc_after": null,
     "test_ent_auroc_before": 0.8777777777777778,
     "test_ent_auroc_after": 0.8777777777777778,
+    "unflushed_post_commit_auroc": null,
+    "recalibrated_post_commit_auroc": null,
     "candidates": [
       {
         "name": "head_r1_L4.H8_s0.0",
@@ -576,6 +616,76 @@
       {
         "name": "r1_null_r2_L9.H4_a0.6",
         "family": "nullspace_rank1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g0.5",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g1.0",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_r1_top2_g1.5",
+        "family": "mlp_traj_null_r1",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_lr_top1_g0.75",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_lr_top1_g1.0",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_lr_top2_g0.75",
+        "family": "mlp_traj_null_lowrank",
+        "accepted": false,
+        "fail_before": 0.0,
+        "fail_after": 0.0,
+        "reg_before": 1.0,
+        "reg_after": 1.0,
+        "reason": "Rejected: no external recovery or loop reduction (fail 0.000->0.000, loop 0.000->0.000)"
+      },
+      {
+        "name": "mlp_traj_lr_top2_g1.0",
+        "family": "mlp_traj_null_lowrank",
         "accepted": false,
         "fail_before": 0.0,
         "fail_after": 0.0,
