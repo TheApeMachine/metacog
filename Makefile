@@ -4,6 +4,7 @@ PAPER_TRAIN_EPS ?= 80
 PAPER_EVAL_EPS ?= 100
 PAPER_HF_MODEL ?=
 PAPER_HF_RESULTS ?= $(PAPER_DIR)/hf_results_gemma4_12b.json,$(PAPER_DIR)/hf_results_qwen25_7b.json,$(PAPER_DIR)/hf_results_mistral_7b.json
+PAPER_WSP_RESULTS ?= $(PAPER_DIR)/wsp_results_gemma4_12b.json,$(PAPER_DIR)/wsp_results_qwen25_7b.json,$(PAPER_DIR)/wsp_results_mistral_7b.json
 
 .PHONY: run paper paper-clean
 
@@ -23,7 +24,8 @@ paper:
 		--train-episodes $(PAPER_TRAIN_EPS) \
 		--eval-episodes $(PAPER_EVAL_EPS) \
 		$(if $(PAPER_HF_MODEL),--hf-model $(PAPER_HF_MODEL),) \
-		$(if $(PAPER_HF_RESULTS),--hf-results $(PAPER_HF_RESULTS),)
+		$(if $(PAPER_HF_RESULTS),--hf-results $(PAPER_HF_RESULTS),) \
+		$(if $(PAPER_WSP_RESULTS),--wsp-results $(PAPER_WSP_RESULTS),)
 	@command -v pdflatex >/dev/null 2>&1 || { echo "Error: pdflatex not found in PATH (TeX files generated in $(PAPER_DIR)/)."; exit 1; }
 	cd $(PAPER_DIR) && \
 		pdflatex -interaction=nonstopmode -halt-on-error metacog_paper.tex && \

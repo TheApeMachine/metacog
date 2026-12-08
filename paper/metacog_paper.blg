@@ -3,44 +3,44 @@ Capacity: max_strings=200000, hash_size=200000, hash_prime=170003
 The top-level auxiliary file: metacog_paper.aux
 The style file: plainnat.bst
 Database file #1: references.bib
-You've used 17 entries,
+You've used 19 entries,
             2773 wiz_defined-function locations,
-            685 strings with 8073 characters,
-and the built_in function-call counts, 9267 in all, are:
-= -- 750
-> -- 724
-< -- 11
-+ -- 245
-- -- 228
-* -- 779
-:= -- 1457
-add.period$ -- 51
-call.type$ -- 17
-change.case$ -- 122
-chr.to.int$ -- 17
-cite$ -- 34
-duplicate$ -- 386
-empty$ -- 674
-format.name$ -- 255
-if$ -- 1906
+            694 strings with 8250 characters,
+and the built_in function-call counts, 9969 in all, are:
+= -- 812
+> -- 764
+< -- 13
++ -- 259
+- -- 240
+* -- 819
+:= -- 1573
+add.period$ -- 57
+call.type$ -- 19
+change.case$ -- 130
+chr.to.int$ -- 19
+cite$ -- 38
+duplicate$ -- 424
+empty$ -- 734
+format.name$ -- 271
+if$ -- 2054
 int.to.chr$ -- 1
 int.to.str$ -- 1
-missing$ -- 20
-newline$ -- 93
-num.names$ -- 68
-pop$ -- 274
+missing$ -- 22
+newline$ -- 103
+num.names$ -- 76
+pop$ -- 292
 preamble$ -- 1
-purify$ -- 107
+purify$ -- 113
 quote$ -- 0
-skip$ -- 314
+skip$ -- 344
 stack$ -- 0
-substring$ -- 227
-swap$ -- 42
+substring$ -- 231
+swap$ -- 44
 text.length$ -- 2
 text.prefix$ -- 0
 top$ -- 0
-type$ -- 172
+type$ -- 194
 warning$ -- 0
-while$ -- 69
+while$ -- 75
 width$ -- 0
-write$ -- 220
+write$ -- 244

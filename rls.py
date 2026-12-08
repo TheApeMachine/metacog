@@ -66,6 +66,19 @@ class RLS:
             return RLSPrediction(forecast, 0.0, ig_theta, 0.0, False)
         return RLSPrediction(forecast, math.sqrt(max(0.0, (self.noise_scale / self.noise_shape) * leverage)), ig_theta, 2.0 * self.noise_shape, True)
 
+    def apply_weight_shift(self, discount: float = 0.20) -> None:
+        """Inflate posterior covariance toward v0*I upon a substrate weight commit."""
+        if discount <= 0.0:
+            self.reset()
+            return
+        d = float(np.clip(discount, 1e-4, 1.0))
+        u, s, _ = np.linalg.svd(self.root, full_matrices=False)
+        v0 = max(1e-9, self.initial_variance)
+        s_next = s / np.sqrt(d + (1.0 - d) * (s * s) / v0)
+        self.root = u * s_next[None, :]
+        self.noise_shape *= d
+        self.noise_scale *= d
+
 
 class ActionRLS:
     """Per-action Bayesian linear Q-value heads over joint (z_top + controls) features."""
@@ -85,6 +98,13 @@ class ActionRLS:
 
     def count(self, action_idx: int) -> int:
         return self.counts[action_idx]
+
+    def apply_weight_shift(self, discount: float = 0.20) -> None:
+        """Discount all action heads upon a substrate weight commit."""
+        for head in self.heads:
+            head.apply_weight_shift(discount)
+        d = max(0.0, float(discount))
+        self.counts = [int(round(c * d)) for c in self.counts]
 
 
 class DualHiddenErrorRLS:
@@ -128,6 +148,9 @@ class DualHiddenErrorRLS:
         self.sqrt_w: Optional[np.ndarray] = None
         self.noise_var: float = 1.0
         self.eff_dof: float = 0.0
+        self.active_commit_id: str = "base"
+        self.commit_ids: List[str] = []
+        self.commit_weights: List[float] = []
 
     @property
     def ready(self) -> bool:
@@ -162,6 +185,9 @@ class DualHiddenErrorRLS:
         X_tilde = H - self.h_mean[None, :]
         exps = np.arange(m - 1, -1, -1, dtype=np.float64)
         w_time = np.power(self.forgetting_factor, exps)
+        cw = getattr(self, "commit_weights", None)
+        if cw is not None and len(cw) == m:
+            w_time = w_time * np.asarray(cw, dtype=np.float64)
         if self.class_balance:
             pos_mask = y > 0.0
             neg_mask = y < 0.0
@@ -208,10 +234,14 @@ class DualHiddenErrorRLS:
         self.eff_dof = float(np.sum(w))
         self.noise_var = (1.0 + float(np.sum(w * resid * resid))) / (2.0 + self.eff_dof)
 
-    def observe(self, h_unit: np.ndarray, y_err: float, update_mean: bool = True) -> float:
+    def observe(self, h_unit: np.ndarray, y_err: float, update_mean: bool = True, commit_id: Optional[str] = None) -> float:
         h = np.asarray(h_unit, dtype=np.float64)
         if h.ndim != 1 or not np.all(np.isfinite(h)) or not math.isfinite(y_err):
             raise ValueError("DualHiddenErrorRLS: invalid observation")
+        if not hasattr(self, "commit_ids"):
+            self.active_commit_id = "base"
+            self.commit_ids = ["base"] * len(self.y_buf)
+            self.commit_weights = [1.0] * len(self.y_buf)
         pred_before = self.predict(h)
         innovation = float(y_err) - (pred_before.value if pred_before.ready else 0.0)
         if update_mean or self.h_mean is None:
@@ -221,14 +251,55 @@ class DualHiddenErrorRLS:
 
         self.h_buf.append(h.copy())
         self.y_buf.append(float(y_err))
+        self.commit_ids.append(commit_id or getattr(self, "active_commit_id", "base"))
+        self.commit_weights.append(1.0)
         if len(self.y_buf) > self.max_window:
             self.h_buf.pop(0)
             self.y_buf.pop(0)
+            self.commit_ids.pop(0)
+            self.commit_weights.pop(0)
         self.n_pos = sum(1 for v in self.y_buf if v > 0.0)
         self.n_neg = sum(1 for v in self.y_buf if v < 0.0)
         if len(self.y_buf) >= 2:
             self._refit()
         return innovation
+
+    def on_weight_commit(self, new_commit_id: str, flush: bool = True, gamma_shock: float = 0.20) -> None:
+        """Handle substrate weight commit by flushing or discounting pre-commit rows."""
+        if flush:
+            self.reset()
+            self.active_commit_id = new_commit_id
+            return
+        if not hasattr(self, "commit_ids"):
+            self.commit_ids = ["base"] * len(self.y_buf)
+            self.commit_weights = [1.0] * len(self.y_buf)
+        self.active_commit_id = new_commit_id
+        g = float(np.clip(gamma_shock, 1e-4, 1.0))
+        kept_h: List[np.ndarray] = []
+        kept_y: List[float] = []
+        kept_c: List[str] = []
+        kept_w: List[float] = []
+        for h_i, y_i, c_i, w_i in zip(self.h_buf, self.y_buf, self.commit_ids, self.commit_weights):
+            nw = float(w_i) * g
+            if nw >= 1e-4:
+                kept_h.append(h_i)
+                kept_y.append(y_i)
+                kept_c.append(c_i)
+                kept_w.append(nw)
+        self.h_buf = kept_h
+        self.y_buf = kept_y
+        self.commit_ids = kept_c
+        self.commit_weights = kept_w
+        self.n_pos = sum(1 for v in self.y_buf if v > 0.0)
+        self.n_neg = sum(1 for v in self.y_buf if v < 0.0)
+        if len(self.y_buf) >= 2 and self.h_mean is not None:
+            self._refit()
+        else:
+            self.beta = None
+            self.beta_0 = 0.0
+            self.X_tilde = None
+            self.chol_L = None
+            self.sqrt_w = None
 
     def predict(self, h_unit: np.ndarray) -> RLSPrediction:
         if not self.ready or self.h_mean is None or self.beta is None or self.X_tilde is None or self.chol_L is None or self.sqrt_w is None:

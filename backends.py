@@ -260,6 +260,7 @@ class TransformersLLMBackend:
             self.eos_ids.add(int(gen_eos))
 
         self.task_prompt, self.task_kind, self.chat_mode = "", "general", False
+        self.weight_commit_id: str = "base"
         self.chat_history: List[Dict[str, str]] = []
         self.max_history_turns = 6
         self.current_draft = self.prev_draft = self.last_inspection = self.last_tool_note = self.last_critique = ""
@@ -315,8 +316,19 @@ class TransformersLLMBackend:
             legal.append(a)
         return legal or list(self.available_actions)
 
+    def reset_hidden_centering(self, new_commit_id: Optional[str] = None) -> None:
+        """Reset online hidden-state centering buffers when weights change coordinate frames."""
+        self._h_mean = None
+        self._h_count = 0
+        self._h_prev = None
+        self._h_prompt = None
+        if new_commit_id is not None:
+            self.weight_commit_id = new_commit_id
+
     def sync_projection(self, agent: Any) -> None:
         """Persist/restore the hidden-state projection matrix and running centering state on the agent checkpoint."""
+        if getattr(agent, "weight_commit_id", None):
+            self.weight_commit_id = str(agent.weight_commit_id)
         hidden_dim = int(self.proj.shape[1])
         if getattr(agent, "proj_matrix", None) is not None:
             if getattr(agent, "proj_hidden_size", None) != hidden_dim or agent.proj_matrix.shape != self.proj.shape:
@@ -329,6 +341,9 @@ class TransformersLLMBackend:
             if h_mean is not None and h_mean.shape == (hidden_dim,):
                 self._h_mean = h_mean.copy()
                 self._h_count = int(getattr(agent, "h_count", 0))
+            else:
+                self._h_mean = None
+                self._h_count = 0
         else:
             self.sync_to_agent(agent)
 
@@ -338,6 +353,7 @@ class TransformersLLMBackend:
         agent.proj_hidden_size = int(self.proj.shape[1])
         agent.h_mean = self._h_mean.copy() if self._h_mean is not None else None
         agent.h_count = int(self._h_count)
+        agent.weight_commit_id = getattr(self, "weight_commit_id", "base")
 
     def compute_action_priors(self, legal_acts: List[ActionType]) -> Tuple[Dict[ActionType, float], float]:
         if len(legal_acts) <= 1:

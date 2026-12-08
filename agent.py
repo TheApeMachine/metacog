@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 import math
 import pickle
 from typing import Any, Callable, Dict, List, Optional, Tuple
+import uuid
 
 import numpy as np
 
 from action import ActionType, ACTION_SPECS, ALL_ACTIONS, CORE_ACTIONS, encode_action_vec
 from backends import StepOutcome
-from causal import CounterfactualEstimator, PearlCausalEngine
+from causal import CausalCategory, CounterfactualEstimator, PearlCausalEngine
 from mcts import CausalMCTS, build_q_features, build_v_features
 from pace import PaceController
 from resonance import ResonanceManifold
@@ -95,6 +97,26 @@ class PendingEpisode:
     probe_observations: List[Tuple[np.ndarray, float]] = field(default_factory=list)
 
 
+@dataclass
+class FailureDossierEntry:
+    dossier_id: str
+    timestamp: str
+    weight_commit_id: str
+    prompt: str
+    modality: str
+    step0_draft: str
+    final_draft: str
+    solved: bool
+    chi_0: float
+    ent_0: float
+    max_rep_ratio: float
+    verifier_blind_warning: bool
+    prompt_do_estimates: Dict[str, float]
+    causal_substrate_defect: bool
+    h0_unit: Optional[List[float]] = None
+    trajectory: List[str] = field(default_factory=list)
+
+
 class ActiveInferenceAgent:
     SCHEMA_VERSION = 7
 
@@ -123,6 +145,23 @@ class ActiveInferenceAgent:
         )
         self.max_steps, self.episodes_seen = max_steps, 0
         self.pending_episode: Optional[PendingEpisode] = None
+        self.weight_commit_id: str = "base"
+        self.weight_commit_history: List[Dict[str, Any]] = []
+        self.failure_dossiers: List[FailureDossierEntry] = []
+
+    def _ensure_wsp_fields(self) -> None:
+        if not hasattr(self, "weight_commit_id"):
+            self.weight_commit_id = "base"
+        if not hasattr(self, "weight_commit_history"):
+            self.weight_commit_history = []
+        if not hasattr(self, "failure_dossiers"):
+            self.failure_dossiers = []
+        if hasattr(self, "pearl") and hasattr(self.pearl, "_ensure_commit_tracking"):
+            self.pearl._ensure_commit_tracking()
+        if hasattr(self, "hidden_probe") and not hasattr(self.hidden_probe, "active_commit_id"):
+            self.hidden_probe.active_commit_id = self.weight_commit_id
+            self.hidden_probe.commit_ids = [self.weight_commit_id] * len(self.hidden_probe.y_buf)
+            self.hidden_probe.commit_weights = [1.0] * len(self.hidden_probe.y_buf)
 
     def save(self, path: str) -> None:
         # Never persist an unresolved conversational pending_episode across restarts
@@ -141,6 +180,7 @@ class ActiveInferenceAgent:
         if not isinstance(obj, cls):
             raise TypeError(f"Checkpoint {path} is not an ActiveInferenceAgent")
         obj.pending_episode = None
+        obj._ensure_wsp_fields()
         return obj
 
     def _commit_episode_records(self, episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]], traces: List[StepTrace]) -> float:
@@ -169,7 +209,7 @@ class ActiveInferenceAgent:
             row = np.zeros(PearlCausalEngine.ROW_DIM, dtype=np.float64)
             row[PearlCausalEngine.BACKDOOR_COLS], row[PearlCausalEngine.MEDIATOR_COL], row[PearlCausalEngine.TARGET_COL] = rec_w, rec_de, td_target
             row[PearlCausalEngine.ACTION_ONEHOT_OFFSET + int(rec_act)], row[PearlCausalEngine.TEMP_COL], row[PearlCausalEngine.PROPENSITY_COL] = 1.0, rec_temp, rec_prop
-            self.pearl.append_row(row)
+            self.pearl.append_row(row, commit_id=getattr(self, "weight_commit_id", "base"))
             best_cf_act, best_cf_val = None, -1e9
             alts = [alt for alt in ALL_ACTIONS if alt != rec_act]
             cf_batch = self.pearl.abductive_counterfactual_batch(row, alts)
@@ -206,7 +246,7 @@ class ActiveInferenceAgent:
             h_last, _ = obs_list[-1]
             obs_list[-1] = (h_last, fb_y)
             for h_obs, y_obs in obs_list:
-                self.hidden_probe.observe(h_obs, y_obs, update_mean=False)
+                self.hidden_probe.observe(h_obs, y_obs, update_mean=False, commit_id=getattr(self, "weight_commit_id", "base"))
         return pending
 
     def run_episode(
@@ -423,8 +463,9 @@ class ActiveInferenceAgent:
                     self.manifold.reset_state(reset_precision=False)
                     ret0 = self._commit_episode_records(episode_records, traces)
                     if self.use_hidden_probe:
+                        cid = getattr(self, "weight_commit_id", "base")
                         for h_obs, y_obs in probe_observations:
-                            self.hidden_probe.observe(h_obs, y_obs, update_mean=False)
+                            self.hidden_probe.observe(h_obs, y_obs, update_mean=False, commit_id=cid)
                     if on_step is not None:
                         on_step(trace)
                     return solved, ret0, traces
@@ -462,6 +503,107 @@ class ActiveInferenceAgent:
             cur_gen_energy, outcome = next_gen_energy, next_outcome
 
         return False, -1.0, traces
+
+    def evaluate_substrate_defect_trigger(
+        self,
+        prompt: str,
+        modality: str,
+        step0_draft: str,
+        final_draft: str,
+        solved: bool,
+        w_0: np.ndarray,
+        chi_0: float,
+        ent_0: float,
+        traces: List[StepTrace],
+        h0_unit: Optional[np.ndarray] = None,
+        defect_threshold: float = 0.0,
+    ) -> Optional[FailureDossierEntry]:
+        """Emit a Sleep-phase failure dossier only when evidence points to a substrate circuit defect."""
+        self._ensure_wsp_fields()
+        max_rep = max(
+            [float(getattr(t, "post_rep_ratio", 0.0)) for t in traces]
+            + [float(getattr(t, "rep_ratio", 0.0)) for t in traces],
+            default=0.0,
+        )
+        failed_or_loop = (not solved) or (max_rep >= 0.70)
+        probe_flag = (chi_0 > 0.0) if self.hidden_probe.ready else (max_rep >= 0.70 or not solved)
+        prompt_actions = [ActionType.EXPLOIT, ActionType.EXPLORE, ActionType.CHALLENGE]
+        ladders = self.pearl.evaluate_ladders_batch(np.asarray(w_0, dtype=np.float64), prompt_actions)
+        ready_prompt = [
+            res for res, _ in ladders.values()
+            if res.scm_ready and res.story_category != CausalCategory.SHOCK
+        ]
+        prompt_do_estimates = {
+            ACTION_SPECS[act].name: float(res.do_expectation)
+            for act, (res, _) in ladders.items()
+            if res.scm_ready and res.story_category != CausalCategory.SHOCK
+        }
+        causal_ceiling = bool(ready_prompt) and (max(r.do_expectation for r in ready_prompt) < defect_threshold)
+        verifier_blind_warning = (
+            any(t.action == ActionType.INSPECT and t.post_verifier_signal >= 0.9 for t in traces)
+            and (not solved)
+        )
+        if not (failed_or_loop and probe_flag and (causal_ceiling or max_rep >= 0.70)):
+            return None
+        entry = FailureDossierEntry(
+            dossier_id=f"dos-{uuid.uuid4().hex[:10]}",
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            weight_commit_id=self.weight_commit_id,
+            prompt=prompt,
+            modality=modality,
+            step0_draft=step0_draft,
+            final_draft=final_draft,
+            solved=bool(solved),
+            chi_0=float(chi_0),
+            ent_0=float(ent_0),
+            max_rep_ratio=float(max_rep),
+            verifier_blind_warning=bool(verifier_blind_warning),
+            prompt_do_estimates=prompt_do_estimates,
+            causal_substrate_defect=True,
+            h0_unit=(None if h0_unit is None else np.asarray(h0_unit, dtype=np.float64).tolist()),
+            trajectory=[ACTION_SPECS[t.action].name for t in traces],
+        )
+        self.failure_dossiers.append(entry)
+        return entry
+
+    def on_weight_commit(
+        self,
+        new_commit_id: str,
+        backend: Optional[Any] = None,
+        flush_probe: bool = True,
+        flush_causal: bool = False,
+        gamma_shock: float = 0.20,
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Invalidate or discount pre-edit probe, centering, and causal buffers after a weight commit."""
+        self._ensure_wsp_fields()
+        prev_commit = self.weight_commit_id
+        self.weight_commit_id = str(new_commit_id)
+        self.pending_episode = None
+        self.hidden_probe.on_weight_commit(new_commit_id, flush=flush_probe, gamma_shock=gamma_shock)
+        self.pearl.on_weight_commit(new_commit_id, flush=flush_causal, gamma_shock=gamma_shock)
+        self.cf_estimator.on_weight_commit(flush=flush_causal, gamma_shock=gamma_shock)
+        self.rls.apply_weight_shift(gamma_shock)
+        self.action_rls.apply_weight_shift(gamma_shock)
+        self.conflict_rls.apply_weight_shift(gamma_shock)
+        if flush_probe:
+            self.h_mean = None
+            self.h_count = 0
+            if backend is not None and hasattr(backend, "reset_hidden_centering"):
+                backend.reset_hidden_centering(new_commit_id)
+        elif backend is not None and hasattr(backend, "weight_commit_id"):
+            backend.weight_commit_id = new_commit_id
+        event = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "prev_commit_id": prev_commit,
+            "new_commit_id": new_commit_id,
+            "flush_probe": bool(flush_probe),
+            "flush_causal": bool(flush_causal),
+            "gamma_shock": float(gamma_shock),
+            "metadata": dict(metadata or {}),
+        }
+        self.weight_commit_history.append(event)
+        return event
 
 
 def run_fixed_policy_episode(env, initial_outcome: StepOutcome, policy: str, max_steps: int = 5) -> Tuple[bool, int, int]:

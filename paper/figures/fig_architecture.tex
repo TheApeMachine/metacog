@@ -26,9 +26,19 @@
 \draw[arr] (llm) |- (prior);
 \draw[arr] (prior) -- (mcts);
 \draw[arr] (mcts) -- node[above, font=\tiny] {$a_t$} (act);
-\draw[arr] (act.south) -- ++(0,-0.45) -| node[pos=0.25, below, font=\tiny] {Post-Episode Outcome-Gated Replay + Potter $\sqrt{\Sigma}$ RLS} (llm.south);
+\draw[arr] (act.south) -- ++(0,-0.38) -| node[pos=0.25, below, font=\tiny] {Fast Wake Replay + Potter $\sqrt{\Sigma}$ RLS + Dual Probe} (llm.south);
+
+\node[tool, below=1.02cm of prior, minimum width=3.5cm] (wsp_gate) {\textbf{Sleep WSP Kernel (MCP)} \\ Sparse Diff + Anti-Goodhart Gate};
+\node[ctrl, below=1.02cm of mcts, minimum width=3.4cm] (wsp_loc) {\textbf{Tangent $\beta$-Localizer} \\ $\mathrm{VJP}_{\text{RMSNorm}} + (I-\hat{h}\hat{h}^\top)\beta$};
+\node[caus, below=1.02cm of act, minimum width=3.4cm] (wsp_trig) {\textbf{Wake Defect Dossier} \\ $\chi_t>0 \wedge \max_a \widehat{\mathrm{do}}(a)<0$};
+
+\draw[arr, dashed] (pearl.east) -- ([xshift=0.35cm]act.east |- pearl.east) |- (wsp_trig.east);
+\draw[arr, dashed] (wsp_trig) -- (wsp_loc);
+\draw[arr, dashed] (wsp_loc) -- node[above, font=\tiny] {Top-$k$} (wsp_gate);
+\draw[arr, dashed] (wsp_gate.west) -| ([xshift=-0.30cm]llm.west) -- (llm.west);
+\node[font=\tiny, rotate=90, anchor=south] at ([xshift=-0.35cm]llm.west |- wsp_loc.north) {\texttt{weight\_commit\_id}};
 \end{tikzpicture}
 }
-\caption{End-to-end closed-loop control architecture of Metacog. Final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, which anchors counterfactual Pearl causal estimation and tempered AlphaZero-style PUCT rollouts over cognitive and grounded external tools.}
+\caption{End-to-end two-timescale Wake--Sleep control architecture of Metacog. During the fast Wake loop, final-norm hidden projections and streaming logit statistics feed a hierarchical predictive-coding manifold, Dual-RLS probe, and counterfactual Pearl PUCT rollouts. Persistent negative-uplift failure dossiers trigger the slow Sleep WSP loop via exact tangent-plane $\beta$-localization and an external-only anti-Goodhart MCP commit gate with explicit \texttt{weight\_commit\_id} provenance.}
 \label{fig:architecture}
 \end{figure*}

@@ -1,0 +1,50 @@
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.46\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=0.90\linewidth, height=4.8cm,
+    bar width=16pt,
+    ymin=0, ymax=112,
+    ylabel={AUROC / Top-1 Acc (\%)},
+    xtick={1,2,3,4,5},
+    xticklabels={Unflushed,Disc(0.20),Flush+Recal,Naive-Loc,Tan-Loc},
+    x tick label style={rotate=24, anchor=east, font=\scriptsize},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.14,
+    error bars/y dir=both, error bars/y explicit,
+]
+\addplot+[fill=teal!65!black, draw=teal!85!black] table[x=idx, y=auc, y error=sd]{data/wsp_coord_shift.dat};
+\end{axis}
+\end{tikzpicture}
+\caption{Controlled coordinate-shift AUROC and Top-1 localization ($S=15$).}
+\end{subfigure}
+\hfill
+\begin{subfigure}[t]{0.46\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=0.90\linewidth, height=4.8cm,
+    bar width=13pt,
+    ymin=0, ymax=0.21,
+    ylabel={Held-Out $|\Delta\text{Probe Score}|$},
+    xtick={1,2,3},
+    xticklabels={Gemma-4-12B, Qwen2.5-7B, Mistral-7B},
+    x tick label style={font=\scriptsize},
+    ymajorgrids=true, grid style={dashed, gray!30},
+    enlarge x limits=0.22,
+    legend style={at={(0.5,1.03)}, anchor=south, legend columns=-1, font=\scriptsize, draw=none, fill=none},
+]
+\addplot+[fill=blue!65!black, draw=blue!80!black] table[x=idx, y=top4]{data/wsp_live_leverage.dat};
+\addplot+[fill=orange!75!black, draw=orange!85!black] table[x=idx, y=rand4]{data/wsp_live_leverage.dat};
+\legend{Top-4 $\beta$-Heads, Matched Random-4 (3 seeds)}
+\end{axis}
+\end{tikzpicture}
+\caption{Out-of-sample test-math perturbation contrast ($n=38$).}
+\end{subfigure}
+\caption{Wake--Sleep WSP integrity and open-weight perturbation contrast (Exp~7). Left: \texttt{weight\_commit\_id} flushing prevents orthogonal hidden-space shift collapse while tangent-plane attribution recovers planted defect heads against radial-norm distractors. Right: Zeroing Top-4 train-math localized heads yields $1.09\times$--$5.32\times$ larger unseen probe shift than matched random heads across open-weight families.}
+\label{fig:wsp_results}
+\end{figure*}

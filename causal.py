@@ -392,6 +392,9 @@ class PearlCausalEngine:
 
     def __init__(self, max_rows: int = 350, condition_switch: float = 6.0) -> None:
         self.history: deque[np.ndarray] = deque(maxlen=max_rows)
+        self.active_commit_id: str = "base"
+        self.row_commits: deque[str] = deque(maxlen=max_rows)
+        self.row_base_weights: deque[float] = deque(maxlen=max_rows)
         self.condition_switch = condition_switch
         parents: List[List[int]] = [[] for _ in range(self.TARGET_COL + 1)]
         for c in self.C_COLS:
@@ -402,9 +405,45 @@ class PearlCausalEngine:
         self.dag = CausalDAG(parents)
         self._backdoor_ok = self.dag.backdoor_admissible(self.TREATMENT_COL, self.TARGET_COL, self.BACKDOOR_COLS)
 
-    def append_row(self, row: np.ndarray) -> None:
+    def _ensure_commit_tracking(self) -> None:
+        maxlen = self.history.maxlen
+        if not hasattr(self, "active_commit_id"):
+            self.active_commit_id = "base"
+        if not hasattr(self, "row_commits") or len(self.row_commits) != len(self.history):
+            self.row_commits = deque([self.active_commit_id] * len(self.history), maxlen=maxlen)
+        if not hasattr(self, "row_base_weights") or len(self.row_base_weights) != len(self.history):
+            self.row_base_weights = deque([1.0] * len(self.history), maxlen=maxlen)
+
+    def append_row(self, row: np.ndarray, commit_id: Optional[str] = None) -> None:
+        self._ensure_commit_tracking()
         if row.shape == (self.ROW_DIM,) and np.all(np.isfinite(row)):
             self.history.append(row.copy())
+            self.row_commits.append(commit_id or self.active_commit_id)
+            self.row_base_weights.append(1.0)
+
+    def on_weight_commit(self, new_commit_id: str, flush: bool = False, gamma_shock: float = 0.20) -> None:
+        """Isolate pre-commit causal transition rows upon a substrate weight commit."""
+        self._ensure_commit_tracking()
+        self.active_commit_id = new_commit_id
+        if flush:
+            self.history.clear()
+            self.row_commits.clear()
+            self.row_base_weights.clear()
+            return
+        g = float(np.clip(gamma_shock, 1e-4, 1.0))
+        maxlen = self.history.maxlen
+        kept_rows: List[np.ndarray] = []
+        kept_commits: List[str] = []
+        kept_weights: List[float] = []
+        for r, c, w in zip(self.history, self.row_commits, self.row_base_weights):
+            nw = float(w) * g
+            if nw >= 1e-4:
+                kept_rows.append(r)
+                kept_commits.append(c)
+                kept_weights.append(nw)
+        self.history = deque(kept_rows, maxlen=maxlen)
+        self.row_commits = deque(kept_commits, maxlen=maxlen)
+        self.row_base_weights = deque(kept_weights, maxlen=maxlen)
 
     def _local_kernel_weights(self, tbl: np.ndarray, current_w: np.ndarray) -> Tuple[np.ndarray, float]:
         n = len(tbl)
@@ -422,6 +461,11 @@ class PearlCausalEngine:
             bw = 1.0
             k_w = np.ones(n, dtype=np.float64)
 
+        raw_base = getattr(self, "row_base_weights", None)
+        base_w = np.asarray(raw_base, dtype=np.float64) if (raw_base is not None and len(raw_base) == n) else None
+        if base_w is not None:
+            k_w = k_w * base_w
+
         def _normalize(k_vec: np.ndarray) -> Tuple[np.ndarray, float]:
             w_sum = float(np.sum(k_vec))
             if w_sum <= 1e-12:
@@ -432,7 +476,10 @@ class PearlCausalEngine:
         if mean_sq_dist is not None and n_eff < 6.0 and n >= self.MIN_EARLY_ROWS:
             for mult in (1.5, 2.25, 3.5):
                 bw_w = bw * mult
-                weights, n_eff = _normalize(np.exp(-mean_sq_dist / (2.0 * bw_w * bw_w)))
+                k_try = np.exp(-mean_sq_dist / (2.0 * bw_w * bw_w))
+                if base_w is not None:
+                    k_try = k_try * base_w
+                weights, n_eff = _normalize(k_try)
                 if n_eff >= 6.0:
                     break
         return weights, n_eff
@@ -677,3 +724,18 @@ class CounterfactualEstimator:
             return 0.0, 0.0
         x = np.concatenate([[1.0], backdoor_w])
         return float(np.clip(np.dot(np.linalg.solve(self.xtx[a], self.xty[a]), x), -1.5, 1.5)), min(0.75, 0.15 * self.mass[a])
+
+    def on_weight_commit(self, flush: bool = False, gamma_shock: float = 0.20) -> None:
+        """Reset or symmetrically revert pre-commit counterfactual ridge statistics."""
+        reg = getattr(self, "prior_reg", 0.5)
+        if flush or gamma_shock <= 0.0:
+            self.xtx = [np.eye(self.size, dtype=np.float64) * reg for _ in range(self.num_actions)]
+            self.xty = [np.zeros(self.size, dtype=np.float64) for _ in range(self.num_actions)]
+            self.mass = [0.0 for _ in range(self.num_actions)]
+            return
+        g = float(np.clip(gamma_shock, 1e-4, 1.0))
+        eye_reg = np.eye(self.size, dtype=np.float64) * reg
+        for a in range(self.num_actions):
+            self.xtx[a] = g * self.xtx[a] + (1.0 - g) * eye_reg
+            self.xty[a] = g * self.xty[a]
+            self.mass[a] = g * self.mass[a]

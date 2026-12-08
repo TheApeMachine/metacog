@@ -223,6 +223,8 @@ def print_chat_help(ui: Ansi) -> None:
         "  /good | /bad      Grade last turn (+1.0 / -1.0) immediately\n"
         "  /rate <value>     Grade last turn in [-1.0, +1.0]\n"
         "  /save [path]      Save controller checkpoint\n"
+        "  /wsp [subcmd]     Inspect Wake-Sleep WSP kernel (status|dossiers|history|rollback)\n"
+        "  /sleep            Run Sleep-phase beta attribution over pending failure dossiers\n"
         "  /reload-prompts   Hot-reload prompts.yml without restarting the model\n"
         "  /max-steps <N>    Set max cognitive steps per turn\n"
         "  /quit | /exit     Exit (closes browser & auto-saves if --save set)"

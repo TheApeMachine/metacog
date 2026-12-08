@@ -39,6 +39,9 @@ from jev import LocalJevEvaluator
 from prompts import PromptStore, get_default_prompts
 from tasks import build_hf_test_tasks, build_hf_train_tasks
 from tools import PlaywrightBrowserTool, ProjectWorkspaceTool
+from wake_sleep import WakeSleepOrchestrator
+from wsp_kernel import CausalCommitGate, WeightSpaceKernel
+from wsp_mcp import WSPMCPServer, WSPMCPTool
 from ui import (
     Ansi,
     print_chat_help,
@@ -186,6 +189,7 @@ def run_hf_test(model_name: str, max_steps: int, max_tokens: int, policy: str, s
 
 
 def _load_or_create_agent(args: argparse.Namespace, obs_dim: int, ui: Optional[Ansi] = None, inspect_cost: float = 0.05, step_cost: float = 0.05, proj_hidden_size: Optional[int] = None) -> Tuple[ActiveInferenceAgent, str]:
+    use_probe = bool(getattr(args, "use_hidden_probe", False))
     ckpt_path = args.load or (args.save if (not getattr(args, "fresh", False) and args.save and os.path.isfile(args.save)) else None)
     if ckpt_path:
         try:
@@ -198,6 +202,8 @@ def _load_or_create_agent(args: argparse.Namespace, obs_dim: int, ui: Optional[A
                 and getattr(loaded, "schema_version", 1) == ActiveInferenceAgent.SCHEMA_VERSION
                 and proj_ok
             ):
+                if use_probe:
+                    loaded.use_hidden_probe = True
                 label = f"checkpoint={ckpt_path}" if args.load else f"resumed={ckpt_path}"
                 return loaded, label
             msg = f"  [Note: Ignoring incompatible checkpoint {ckpt_path} (dim/schema changed); starting fresh]"
@@ -205,7 +211,7 @@ def _load_or_create_agent(args: argparse.Namespace, obs_dim: int, ui: Optional[A
         except Exception as exc:
             msg = f"  [Note: Could not load checkpoint {ckpt_path} ({type(exc).__name__}: {exc}); starting fresh]"
             print(ui.yellow(msg) if ui else msg, flush=True)
-    return ActiveInferenceAgent(obs_dim, max_steps=args.max_steps, epistemic_mode=args.epistemic_mode, inspect_cost=inspect_cost, step_cost=step_cost, seed=args.seed), "fresh"
+    return ActiveInferenceAgent(obs_dim, max_steps=args.max_steps, epistemic_mode=args.epistemic_mode, inspect_cost=inspect_cost, step_cost=step_cost, seed=args.seed, use_hidden_probe=use_probe), "fresh"
 
 
 def _build_jev_and_tools(args: argparse.Namespace, prompts: PromptStore) -> Tuple[Optional[LocalJevEvaluator], Optional[PlaywrightBrowserTool], Optional[ProjectWorkspaceTool], Optional[HindsightMCPTool]]:
@@ -290,9 +296,22 @@ def run_hf_chat(args: argparse.Namespace) -> None:
         jev=jev, browser=browser, workspace=workspace, hindsight=hindsight,
         enable_tools=not args.no_tools, dtype=args.dtype, prompts=prompts,
     )
+    wsp_server: Optional[WSPMCPServer] = None
     try:
         agent, ckpt_label = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06, proj_hidden_size=int(backend.proj.shape[1]))
         backend.sync_projection(agent)
+        wsp_kernel = WeightSpaceKernel(backend.model, store_dir=args.wsp_store)
+        wsp_orch = WakeSleepOrchestrator(agent, backend, wsp_kernel, gate=CausalCommitGate(), hindsight=hindsight)
+        wsp_client = WSPMCPTool(url=args.wsp_mcp_url) if args.wsp_mcp_url else None
+        if getattr(args, "wsp_mcp_serve", 0) > 0:
+            wsp_server = WSPMCPServer(wsp_orch, port=int(args.wsp_mcp_serve))
+            wsp_host, wsp_port = wsp_server.start_background()
+            wsp_desc = f"serving http://{wsp_host}:{wsp_port}/mcp"
+        elif wsp_client is not None:
+            wsp_client.ensure_connected()
+            wsp_desc = f"client {wsp_client.url} [{wsp_client.last_status}]"
+        else:
+            wsp_desc = f"local store={wsp_kernel.store_dir} (commit={agent.weight_commit_id})"
         agent.max_steps = agent.mcts.max_steps = args.max_steps
         show_thoughts, stream_enabled, show_trace_table = True, (not args.no_stream), False
         learned_any, learn_in_chat, turn_idx = False, args.learn, 0
@@ -304,8 +323,8 @@ def run_hf_chat(args: argparse.Namespace) -> None:
         print("\n" + ui.bold(ui.cyan("═══ Pearl MCTS + Predictive Coding Terminal Chat ═══")))
         print(f"  Generator  : {ui.bold(args.model)} {ui.dim(f'(device={backend.device}, dtype={backend.model_dtype}, max_tokens={args.max_tokens}, stream={stream_enabled})')}")
         print(f"  Evaluator  : {ui.magenta(jev_desc)}  │  Workspace: {ui.dim(ws_desc)}  │  Browser: {'Playwright Chromium' if browser else 'off'}")
-        print(f"  Hindsight  : {ui.cyan(mem_desc)}  │  Prompts: {ui.dim(str(prompts.path))}")
-        print(f"  Controller : {ckpt_label} " + ui.dim(f"│ episodes={agent.episodes_seen} │ pearl_rows={len(agent.pearl.history)} (active at {PearlCausalEngine.MIN_EARLY_ROWS}+) │ rls_ready={rls_ready} │ epistemic={active_ep} │ max_steps={agent.max_steps}"))
+        print(f"  Hindsight  : {ui.cyan(mem_desc)}  │  WSP: {ui.dim(wsp_desc)}  │  Prompts: {ui.dim(str(prompts.path))}")
+        print(f"  Controller : {ckpt_label} " + ui.dim(f"│ commit={agent.weight_commit_id} │ episodes={agent.episodes_seen} │ pearl_rows={len(agent.pearl.history)} (active at {PearlCausalEngine.MIN_EARLY_ROWS}+) │ rls_ready={rls_ready} │ epistemic={active_ep} │ max_steps={agent.max_steps}"))
         print(f"  Learning   : {ui.green('ON (user reaction + 12-D JEV reward)') if learn_in_chat else ui.dim('OFF (use --learn or /learn)')}")
         print_chat_help(ui)
 
@@ -411,6 +430,44 @@ def run_hf_chat(args: argparse.Namespace) -> None:
                     except ValueError:
                         print(ui.yellow("  Usage: /max-steps <positive integer>"))
                     continue
+                if cmd == "/wsp":
+                    sub = arg.split()
+                    op = sub[0].lower() if sub else "status"
+                    if op == "status":
+                        print(ui.dim(
+                            f"  [WSP] commit={wsp_kernel.active_commit_id} │ staged={wsp_kernel.has_staged} "
+                            f"│ commits={len(wsp_kernel.commits)} │ dossiers={len(agent.failure_dossiers)} "
+                            f"│ probe_ready={agent.hidden_probe.ready} ({len(agent.hidden_probe.y_buf)} obs)"
+                        ))
+                    elif op == "dossiers":
+                        if not agent.failure_dossiers:
+                            print(ui.dim("  [WSP] No pending causal failure dossiers."))
+                        else:
+                            for d in agent.failure_dossiers[-10:]:
+                                print(ui.dim(f"    {d.dossier_id} [{d.weight_commit_id}|{d.modality}] chi={d.chi_0:+.2f} rep={d.max_rep_ratio:.2f} blind={d.verifier_blind_warning} | {d.prompt[:70]}"))
+                    elif op == "history":
+                        print(ui.dim(f"  [WSP] Lineage: {' -> '.join(wsp_kernel.commit_order)} (active={wsp_kernel.active_commit_id})"))
+                    elif op == "rollback":
+                        target_c = sub[1] if len(sub) > 1 else "base"
+                        try:
+                            active_c = wsp_orch.rollback_to(target_c)
+                            print(ui.green(f"  [WSP] Checked out commit '{active_c}' and reset hidden centering/probe."))
+                        except Exception as exc:
+                            print(ui.red(f"  [WSP] Rollback error: {exc}"))
+                    else:
+                        print(ui.yellow("  Usage: /wsp [status|dossiers|history|rollback [commit_id]]"))
+                    continue
+                if cmd == "/sleep":
+                    try:
+                        rep = wsp_orch.localize_pending_dossiers()
+                        print(ui.cyan(f"  [Sleep Localization] {rep.n_fail} fail / {rep.n_pass} pass | top5_head_frac={rep.top5_head_abs_frac:.2f} | head_H={rep.head_entropy_norm:.2f}"))
+                        for h in rep.top_heads[:5]:
+                            print(ui.dim(f"    Head L{h.layer_idx}.H{h.index}: diff={h.diff:+.4f} (z={h.z_score:+.2f})"))
+                        for m in rep.top_mlps[:5]:
+                            print(ui.dim(f"    MLP  L{m.layer_idx}.N{m.index}: diff={m.diff:+.4f} (z={m.z_score:+.2f})"))
+                    except Exception as exc:
+                        print(ui.yellow(f"  [Sleep Localization skipped: {exc}]"))
+                    continue
                 print(ui.yellow(f"  Unknown command '{cmd}'. Type /help for commands."))
                 continue
 
@@ -489,6 +546,40 @@ def run_hf_chat(args: argparse.Namespace) -> None:
             agent.save(args.save)
             print(ui.green(f"Saved chat checkpoint to {args.save} (episodes={agent.episodes_seen}, pearl_rows={len(agent.pearl.history)})"))
     finally:
+        if wsp_server is not None:
+            wsp_server.stop()
+        backend.close()
+
+
+def run_wsp_mcp_server(args: argparse.Namespace) -> None:
+    ui = Ansi(False if args.no_color else None)
+    prompts = get_default_prompts(args.prompts)
+    jev, browser, workspace, hindsight = _build_jev_and_tools(args, prompts)
+    if hindsight is not None:
+        hindsight.ensure_connected()
+    backend = TransformersLLMBackend(
+        args.model, max_new_tokens=args.max_tokens, seed=args.seed,
+        jev=jev, browser=browser, workspace=workspace, hindsight=hindsight,
+        enable_tools=not args.no_tools, dtype=args.dtype, prompts=prompts,
+    )
+    server: Optional[WSPMCPServer] = None
+    try:
+        agent, ckpt_label = _load_or_create_agent(args, TransformersLLMBackend.OBS_DIM, ui, inspect_cost=0.02, step_cost=0.06, proj_hidden_size=int(backend.proj.shape[1]))
+        backend.sync_projection(agent)
+        kernel = WeightSpaceKernel(backend.model, store_dir=args.wsp_store)
+        orch = WakeSleepOrchestrator(agent, backend, kernel, gate=CausalCommitGate(), hindsight=hindsight)
+        port = int(getattr(args, "wsp_mcp_serve", 0) or 8899)
+        server = WSPMCPServer(orch, host="127.0.0.1", port=port)
+        host, bound_port = server.start_background()
+        print(ui.green(f"[WSP MCP Server] Listening on http://{host}:{bound_port}/mcp ({ckpt_label}, commit={agent.weight_commit_id})"), flush=True)
+        try:
+            while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            print("\nShutting down WSP MCP server.")
+    finally:
+        if server is not None:
+            server.stop()
         backend.close()
 
 
@@ -499,7 +590,7 @@ def main() -> None:
         sys.stderr.reconfigure(line_buffering=True)
 
     parser = argparse.ArgumentParser(description="Judea Pearl Driven MCTS + Predictive Coding LLM Controller")
-    parser.add_argument("--mode", choices=["sim", "ablation", "hf-train", "hf-test", "hf", "hf-chat"], default="ablation")
+    parser.add_argument("--mode", choices=["sim", "ablation", "hf-train", "hf-test", "hf", "hf-chat", "wsp-mcp-server"], default="ablation")
     parser.add_argument("--episodes", type=int, default=80)
     parser.add_argument("--eval-episodes", type=int, default=100)
     parser.add_argument("--passes", type=int, default=2)
@@ -529,6 +620,10 @@ def main() -> None:
     parser.add_argument("--load", type=str, default=None)
     parser.add_argument("--save", type=str, default=None)
     parser.add_argument("--fresh", action="store_true", help="Ignore existing --save checkpoint and start a fresh controller")
+    parser.add_argument("--use-hidden-probe", action="store_true", help="Enable online DualHiddenErrorRLS probe")
+    parser.add_argument("--wsp-store", type=str, default="./workspace/wsp_commits", help="Directory for versioned Sleep-phase WSP commits")
+    parser.add_argument("--wsp-mcp-url", type=str, default=None, help="Optional external WSP MCP endpoint URL")
+    parser.add_argument("--wsp-mcp-serve", type=int, default=0, help="Port to serve Sleep-phase WSP MCP HTTP server (0=disabled)")
     parser.add_argument("--eval-only", action="store_true")
     parser.add_argument("--learn", action="store_true", help="Enable delayed user+12D JEV learning in hf-chat")
     parser.add_argument("--thoughts", action="store_true", help="Print live thought process in hf mode")
@@ -546,6 +641,8 @@ def main() -> None:
         run_hf_test(args.model, args.max_steps, args.max_tokens, args.policy, args.seed, args.load, dtype=args.dtype)
     elif args.mode == "hf-chat":
         run_hf_chat(args)
+    elif args.mode == "wsp-mcp-server":
+        run_wsp_mcp_server(args)
     else:
         run_hf_single(args)
 

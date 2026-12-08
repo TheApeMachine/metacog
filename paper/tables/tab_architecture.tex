@@ -16,6 +16,10 @@ Module & Core Mathematical Mechanism & Complexity / Role \\
 \texttt{backends.py} & $\mathrm{Obs}_{36}$, streaming logits, $\tau=2.75$ priors & Zero-VRAM final-norm hook \\
 \texttt{jev.py} & Non-generative 12-D System-1 evaluator & Head+mid+tail budget slicing \\
 \texttt{tools.py} & Playwright Chromium + fail-closed Docker & Host-fallback disabled \\
+\texttt{wsp\_localize.py} & Tangent-plane $\beta$ + RMSNorm VJP attribution & Single-pass pre-hooks, $O(d)$ \\
+\texttt{wsp\_kernel.py} & Sparse versioned weight diffs + causal gate & Anti-Goodhart, fail-closed \texttt{.npz} \\
+\texttt{wsp\_mcp.py} & Streamable HTTP JSON-RPC 2.0 WSP server/client & 9 structured Sleep-phase tools \\
+\texttt{wake\_sleep.py} & Two-timescale Wake--Sleep \texttt{weight\_commit\_id} coordinator & Shock isolation + recalibration \\
 \bottomrule
 \end{tabular}
 \end{table*}
