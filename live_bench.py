@@ -1596,7 +1596,15 @@ def _run_policy_from_step0(
         elif policy == "pearl_mcts_probe":
             backend._h_mean = None if probe_h_mean is None else probe_h_mean.copy()
             backend._h_count = int(probe_h_count)
-            solved, _, traces = agent_probe.run_episode(backend, init_out, learn=False)
+            probe_init_out = copy.deepcopy(init_out)
+            h_u = probe_init_out.meta.get("hidden_state")
+            if probe_h_mean is not None and h_u is not None:
+                h_u_arr = np.asarray(h_u, dtype=np.float64)
+                h_c = h_u_arr - probe_h_mean
+                probe_init_out.observation[-8:] = np.tanh(
+                    backend.proj @ h_c * math.sqrt(len(h_c)) * 0.35
+                )
+            solved, _, traces = agent_probe.run_episode(backend, probe_init_out, learn=False)
             for tr in traces:
                 trajectory.append(ACTION_SPECS[tr.action].name)
                 if tr.action == ActionType.INSPECT:

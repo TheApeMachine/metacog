@@ -619,7 +619,7 @@ class TransformersLLMBackend:
         elif direct_step0 and self.task_kind == "code":
             out = self._generate_and_measure(
                 self.task_prompt, temperature=init_temperature, update_draft=True,
-                max_tokens_override=340, action_label="init",
+                max_tokens_override=512, action_label="init",
                 system_override="Write ONLY the requested Python function directly inside a ```python``` block with no explanation or commentary.",
             )
         else:

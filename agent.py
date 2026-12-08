@@ -229,7 +229,8 @@ class ActiveInferenceAgent:
         episode_records: List[Tuple[np.ndarray, np.ndarray, ActionType, float, float, float, float, float]] = []
         obs_0 = outcome.observation.copy()
         step_transitions: List[Tuple[np.ndarray, int, np.ndarray, float, bool]] = []
-        probe_observations: List[Tuple[np.ndarray, float]] = []
+        draft_id: int = 0
+        probe_obs_by_draft: Dict[int, Tuple[np.ndarray, float]] = {}
         init_h = outcome.meta.get("hidden_state")
         active_draft_h: Optional[np.ndarray] = None if init_h is None else np.asarray(init_h, dtype=np.float64).copy()
         if self.use_hidden_probe and not eval_mode and active_draft_h is not None:
@@ -319,9 +320,9 @@ class ActiveInferenceAgent:
             pre_stop_h = next_outcome.meta.get("hidden_state")
             if self.use_hidden_probe and action == ActionType.INSPECT and active_draft_h is not None:
                 if next_outcome.verifier_signal >= 0.9:
-                    probe_observations.append((active_draft_h.copy(), -1.0))
+                    probe_obs_by_draft[draft_id] = (active_draft_h.copy(), -1.0)
                 elif next_outcome.verifier_signal <= -0.9:
-                    probe_observations.append((active_draft_h.copy(), 1.0))
+                    probe_obs_by_draft[draft_id] = (active_draft_h.copy(), 1.0)
             self.manifold.settle(next_outcome.observation, prev_action_idx=int(action), prev_action_vec=encode_action_vec(action), advance_temporal=False)
             next_gen_energy = self.manifold.generative_prediction_energy()
             raw_delta_e = cur_gen_energy - next_gen_energy
@@ -381,13 +382,20 @@ class ActiveInferenceAgent:
                 trace.step_reward = step_r
                 episode_records.append((z_top, controls_c, action, propensity, raw_delta_e, step_r, spec.temperature, conflict_sig))
                 if self.use_hidden_probe:
+                    final_is_new_gen = (
+                        action != ActionType.STOP
+                        and not pre_stop_is_ext
+                        and pre_stop_h is not None
+                    )
+                    final_id = (draft_id + 1) if final_is_new_gen else draft_id
                     final_draft_h = (
                         np.asarray(pre_stop_h, dtype=np.float64)
-                        if (action != ActionType.STOP and not pre_stop_is_ext and pre_stop_h is not None)
+                        if final_is_new_gen
                         else active_draft_h
                     )
                     if final_draft_h is not None:
-                        probe_observations.append((final_draft_h.copy(), -1.0 if solved else 1.0))
+                        probe_obs_by_draft[final_id] = (final_draft_h.copy(), -1.0 if solved else 1.0)
+                probe_observations = list(probe_obs_by_draft.values())
 
                 if defer_learning:
                     final_text = getattr(env, "current_draft", next_outcome.text)
@@ -447,6 +455,7 @@ class ActiveInferenceAgent:
             step_transitions.append((next_outcome.observation.copy(), int(action), encode_action_vec(action), step_plast, False))
             if not pre_stop_is_ext and pre_stop_h is not None:
                 active_draft_h = np.asarray(pre_stop_h, dtype=np.float64).copy()
+                draft_id += 1
                 if self.use_hidden_probe and not eval_mode:
                     self.hidden_probe.observe_unlabeled(active_draft_h)
             self.manifold.advance_temporal_state()

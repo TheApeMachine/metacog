@@ -103,6 +103,7 @@ class DualHiddenErrorRLS:
         max_window: int = 256,
         min_samples: int = 6,
         min_per_class: int = 2,
+        class_balance: bool = True,
     ) -> None:
         self.prior_variance = max(1e-6, float(prior_variance))
         self.lam0 = 1.0 / self.prior_variance
@@ -110,6 +111,7 @@ class DualHiddenErrorRLS:
         self.max_window = int(max_window)
         self.min_samples = int(min_samples)
         self.min_per_class = int(min_per_class)
+        self.class_balance = bool(class_balance)
         self.reset()
 
     def reset(self) -> None:
@@ -159,7 +161,23 @@ class DualHiddenErrorRLS:
         y = np.asarray(self.y_buf, dtype=np.float64)
         X_tilde = H - self.h_mean[None, :]
         exps = np.arange(m - 1, -1, -1, dtype=np.float64)
-        w = np.power(self.forgetting_factor, exps)
+        w_time = np.power(self.forgetting_factor, exps)
+        if self.class_balance:
+            pos_mask = y > 0.0
+            neg_mask = y < 0.0
+            w_pos = float(np.sum(w_time[pos_mask]))
+            w_neg = float(np.sum(w_time[neg_mask]))
+            if w_pos > 1e-12 and w_neg > 1e-12:
+                w_tot = w_pos + w_neg
+                w = np.where(
+                    pos_mask,
+                    w_time * (0.5 * w_tot / w_pos),
+                    w_time * (0.5 * w_tot / w_neg),
+                )
+            else:
+                w = w_time
+        else:
+            w = w_time
         s = np.sqrt(w)
         K = X_tilde @ X_tilde.T + 1.0
         A = np.outer(s, s) * K

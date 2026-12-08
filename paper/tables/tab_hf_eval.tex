@@ -10,38 +10,38 @@
 \toprule
 Policy & Overall (\%) & Math (\%) & Code (\%) & Avg Gens & Avg Toks & Inspects & Net Utility \\
 \midrule
-\multicolumn{8}{@{}l}{\textbf{\texttt{google/gemma-4-12B-it}} ($d=3840$; train probe: $14\mathord{+} / 71\mathord{-}$)} \\
+\multicolumn{8}{@{}l}{\textbf{\texttt{google/gemma-4-12B-it}} ($d=3840$; train probe: $13\mathord{+} / 39\mathord{-}$)} \\
 \midrule
-Greedy (Step-0 Stop) & 57.4\% & 52.6\% & 63.3\% & 1.22 & 183 & 0.00 & +0.136 \\
-Entropy-Gated Refine ($H > 0.017$) & 77.9\% & 92.1\% & 60.0\% & 1.91 & 372 & 0.00 & \textbf{+0.513} \\
-Neural Prior Only ($\arg\max \pi_0$) & \textbf{82.4\%} & \textbf{97.4\%} & 63.3\% & 2.50 & 622 & 1.00 & +0.412 \\
-Self-Consistency ($N=3$) & 75.0\% & 94.7\% & 50.0\% & 3.00 & 537 & 0.00 & +0.400 \\
-Self-Refine ($2\times$ Challenge) & 80.9\% & \textbf{97.4\%} & 60.0\% & 3.15 & 597 & 0.00 & +0.510 \\
-Inspect-First Baseline & 79.4\% & 89.5\% & \textbf{66.7\%} & 1.79 & 363 & 1.46 & +0.316 \\
-Pearl MCTS (PC-only) [Frozen] & 77.9\% & 89.5\% & 63.3\% & 2.40 & 590 & 0.60 & +0.392 \\
-Pearl MCTS (Online Probe) [Frozen] & 77.9\% & 94.7\% & 56.7\% & 2.49 & 619 & 0.99 & +0.327 \\
+Greedy (Step-0 Stop) & 64.7\% & 52.6\% & 80.0\% & 1.06 & 147 & 0.00 & +0.291 \\
+Entropy-Gated Refine ($H > 0.036$) & 79.4\% & 92.1\% & 63.3\% & 1.71 & 333 & 0.00 & +0.553 \\
+Neural Prior Only ($\arg\max \pi_0$) & \textbf{88.2\%} & \textbf{97.4\%} & 76.7\% & 2.09 & 484 & 1.07 & +0.539 \\
+Self-Consistency ($N=3$) & \textbf{88.2\%} & 94.7\% & 80.0\% & 3.00 & 559 & 0.00 & \textbf{+0.665} \\
+Self-Refine ($2\times$ Challenge) & 79.4\% & \textbf{97.4\%} & 56.7\% & 3.18 & 631 & 0.00 & +0.479 \\
+Inspect-First Baseline & 86.8\% & 89.5\% & \textbf{83.3\%} & 1.40 & 234 & 1.29 & +0.508 \\
+Pearl MCTS (PC-only) [Frozen] & 73.5\% & 65.8\% & \textbf{83.3\%} & 1.44 & 274 & 0.43 & +0.380 \\
+Pearl MCTS (Online Probe) [Frozen] & 86.8\% & \textbf{97.4\%} & 73.3\% & 2.22 & 536 & 1.00 & +0.514 \\
 \midrule
-\multicolumn{8}{@{}l}{\textbf{\texttt{Qwen/Qwen2.5-7B-Instruct}} ($d=3584$; train probe: $24\mathord{+} / 29\mathord{-}$)} \\
+\multicolumn{8}{@{}l}{\textbf{\texttt{Qwen/Qwen2.5-7B-Instruct}} ($d=3584$; train probe: $15\mathord{+} / 31\mathord{-}$)} \\
 \midrule
-Greedy (Step-0 Stop) & 45.6\% & 47.4\% & \textbf{43.3\%} & 1.03 & 77 & 0.00 & -0.090 \\
-Entropy-Gated Refine ($H > 0.070$) & 58.8\% & 73.7\% & 40.0\% & 1.60 & 150 & 0.00 & \textbf{+0.146} \\
-Neural Prior Only ($\arg\max \pi_0$) & 61.8\% & \textbf{78.9\%} & 40.0\% & 3.53 & 395 & 1.81 & -0.181 \\
-Self-Consistency ($N=3$) & 58.8\% & 71.1\% & \textbf{43.3\%} & 3.00 & 322 & 0.00 & +0.076 \\
-Self-Refine ($2\times$ Challenge) & 58.8\% & 76.3\% & 36.7\% & 3.00 & 290 & 0.00 & +0.076 \\
-Inspect-First Baseline & \textbf{63.2\%} & \textbf{78.9\%} & \textbf{43.3\%} & 1.68 & 198 & 1.43 & +0.003 \\
-Pearl MCTS (PC-only) [Frozen] & 58.8\% & 76.3\% & 36.7\% & 5.96 & 619 & 0.04 & -0.078 \\
-Pearl MCTS (Online Probe) [Frozen] & 55.9\% & 65.8\% & \textbf{43.3\%} & 1.59 & 163 & 0.19 & +0.058 \\
+Greedy (Step-0 Stop) & 45.6\% & 47.4\% & \textbf{43.3\%} & 1.00 & 67 & 0.00 & -0.088 \\
+Entropy-Gated Refine ($H > 0.070$) & 58.8\% & 73.7\% & 40.0\% & 1.60 & 153 & 0.00 & \textbf{+0.146} \\
+Neural Prior Only ($\arg\max \pi_0$) & 61.8\% & 78.9\% & 40.0\% & 3.53 & 400 & 1.81 & -0.181 \\
+Self-Consistency ($N=3$) & 58.8\% & 71.1\% & \textbf{43.3\%} & 3.00 & 323 & 0.00 & +0.076 \\
+Self-Refine ($2\times$ Challenge) & 58.8\% & 76.3\% & 36.7\% & 3.00 & 295 & 0.00 & +0.076 \\
+Inspect-First Baseline & \textbf{63.2\%} & 78.9\% & \textbf{43.3\%} & 1.66 & 193 & 1.41 & +0.006 \\
+Pearl MCTS (PC-only) [Frozen] & 58.8\% & 76.3\% & 36.7\% & 5.97 & 628 & 0.04 & -0.079 \\
+Pearl MCTS (Online Probe) [Frozen] & \textbf{63.2\%} & \textbf{81.6\%} & 40.0\% & 3.56 & 489 & 0.00 & +0.137 \\
 \midrule
-\multicolumn{8}{@{}l}{\textbf{\texttt{mistralai/Mistral-7B-Instruct-v0.3}} ($d=4096$; train probe: $61\mathord{+} / 33\mathord{-}$)} \\
+\multicolumn{8}{@{}l}{\textbf{\texttt{mistralai/Mistral-7B-Instruct-v0.3}} ($d=4096$; train probe: $71\mathord{+} / 18\mathord{-}$)} \\
 \midrule
-Greedy (Step-0 Stop) & 29.4\% & 31.6\% & 26.7\% & 1.01 & 86 & 0.00 & \textbf{-0.413} \\
-Entropy-Gated Refine ($H > 1.535$) & 27.9\% & 28.9\% & 26.7\% & 1.29 & 133 & 0.00 & -0.456 \\
-Neural Prior Only ($\arg\max \pi_0$) & 36.8\% & 39.5\% & \textbf{33.3\%} & 3.37 & 661 & 1.56 & -0.632 \\
-Self-Consistency ($N=3$) & 30.9\% & 34.2\% & 26.7\% & 3.00 & 531 & 0.00 & -0.482 \\
-Self-Refine ($2\times$ Challenge) & 20.6\% & 18.4\% & 23.3\% & 3.03 & 459 & 0.00 & -0.690 \\
-Inspect-First Baseline & 35.3\% & 39.5\% & 30.0\% & 2.24 & 435 & 1.63 & -0.617 \\
-Pearl MCTS (PC-only) [Frozen] & \textbf{39.7\%} & \textbf{44.7\%} & \textbf{33.3\%} & 2.91 & 603 & 1.54 & -0.549 \\
-Pearl MCTS (Online Probe) [Frozen] & 38.2\% & \textbf{44.7\%} & 30.0\% & 3.56 & 717 & 1.07 & -0.535 \\
+Greedy (Step-0 Stop) & 29.4\% & 31.6\% & 26.7\% & 1.00 & 82 & 0.00 & \textbf{-0.412} \\
+Entropy-Gated Refine ($H > 1.535$) & 27.9\% & 28.9\% & 26.7\% & 1.28 & 129 & 0.00 & -0.455 \\
+Neural Prior Only ($\arg\max \pi_0$) & 36.8\% & 39.5\% & \textbf{33.3\%} & 3.37 & 662 & 1.57 & -0.635 \\
+Self-Consistency ($N=3$) & 30.9\% & 34.2\% & 26.7\% & 3.00 & 532 & 0.00 & -0.482 \\
+Self-Refine ($2\times$ Challenge) & 20.6\% & 18.4\% & 23.3\% & 3.04 & 465 & 0.00 & -0.690 \\
+Inspect-First Baseline & 35.3\% & 39.5\% & 30.0\% & 2.24 & 436 & 1.63 & -0.617 \\
+Pearl MCTS (PC-only) [Frozen] & \textbf{39.7\%} & \textbf{44.7\%} & \textbf{33.3\%} & 2.88 & 594 & 1.57 & -0.552 \\
+Pearl MCTS (Online Probe) [Frozen] & 36.8\% & 42.1\% & 30.0\% & 3.68 & 708 & 1.03 & -0.563 \\
 \bottomrule
 \end{tabular}
 }
